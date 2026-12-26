@@ -1,0 +1,544 @@
+import type { PerkId, UpgradeChoice, WeaponDef, WeaponId } from './types';
+
+export const WEAPONS: Record<WeaponId, WeaponDef> = {
+  pistol: {
+    id: 'pistol',
+    name: 'Service Pistol',
+    shortDesc: 'Reliable sidearm with crisp accuracy.',
+    damage: 24,
+    fireRate: 4.5,
+    pellets: 1,
+    spread: 0.035,
+    speed: 620,
+    magSize: 12,
+    reloadTime: 0.9,
+    range: 560,
+    knockback: 95,
+    shake: 2.2,
+    bulletColor: '#ffe082',
+    bulletSize: 3,
+    pierce: 0,
+    auto: true,
+    accent: '#f5a623',
+    minWave: 1,
+  },
+  shotgun: {
+    id: 'shotgun',
+    name: 'Pump Shotgun',
+    shortDesc: 'Heavy 6-pellet spread that pushes back crowds.',
+    damage: 14,
+    fireRate: 1.55,
+    pellets: 6,
+    spread: 0.34,
+    speed: 520,
+    magSize: 6,
+    reloadTime: 1.25,
+    range: 340,
+    knockback: 185,
+    shake: 6.2,
+    bulletColor: '#ffb74d',
+    bulletSize: 3,
+    pierce: 0,
+    auto: true,
+    accent: '#e07a3e',
+    minWave: 1,
+  },
+  smg: {
+    id: 'smg',
+    name: 'Trench SMG',
+    shortDesc: 'Rapid-fire submachine gun built for combo chains.',
+    damage: 15,
+    fireRate: 10.5,
+    pellets: 1,
+    spread: 0.13,
+    speed: 580,
+    magSize: 28,
+    reloadTime: 1.1,
+    range: 460,
+    knockback: 55,
+    shake: 1.8,
+    bulletColor: '#ffd166',
+    bulletSize: 2.5,
+    pierce: 0,
+    auto: true,
+    accent: '#f5c03e',
+    minWave: 1,
+  },
+  scatter: {
+    id: 'scatter',
+    name: 'Twin Scatter',
+    shortDesc: 'Sawed-off volley that shreds nearby brutes.',
+    damage: 16,
+    fireRate: 2.3,
+    pellets: 8,
+    spread: 0.44,
+    speed: 490,
+    magSize: 4,
+    reloadTime: 0.95,
+    range: 270,
+    knockback: 220,
+    shake: 7.5,
+    bulletColor: '#ff8a65',
+    bulletSize: 3.2,
+    pierce: 0,
+    auto: true,
+    accent: '#e04f3e',
+    minWave: 2,
+  },
+  rail: {
+    id: 'rail',
+    name: 'Rail Carbine',
+    shortDesc: 'High-velocity piercing bolt that cuts straight through lines.',
+    damage: 62,
+    fireRate: 2.1,
+    pellets: 1,
+    spread: 0.01,
+    speed: 980,
+    magSize: 7,
+    reloadTime: 1.15,
+    range: 720,
+    knockback: 160,
+    shake: 5.0,
+    bulletColor: '#7ce8da',
+    bulletSize: 4,
+    pierce: 4,
+    auto: true,
+    isBeam: true,
+    accent: '#45c4b0',
+    minWave: 2,
+  },
+  flamer: {
+    id: 'flamer',
+    name: 'Torch Sweeper',
+    shortDesc: 'Short-range ember stream that ignites packs over time.',
+    damage: 9,
+    fireRate: 15,
+    pellets: 2,
+    spread: 0.28,
+    speed: 310,
+    magSize: 48,
+    reloadTime: 1.35,
+    range: 215,
+    knockback: 24,
+    shake: 1.2,
+    bulletColor: '#ff7043',
+    bulletSize: 4.5,
+    pierce: 1,
+    auto: true,
+    isFlame: true,
+    accent: '#ff7043',
+    minWave: 3,
+  },
+};
+
+export interface PerkDef {
+  id: PerkId;
+  name: string;
+  description: string;
+  statLabel: (nextLevel: number) => string;
+  maxLevel: number;
+  accent: string;
+  weight: number;
+}
+
+export const PERKS: Record<PerkId, PerkDef> = {
+  damage: {
+    id: 'damage',
+    name: 'Hollow-Point',
+    description: 'Boosts base damage for every projectile fired.',
+    statLabel: (lv) => `+22% damage (${lv * 22}% total)`,
+    maxLevel: 5,
+    accent: '#e04f3e',
+    weight: 14,
+  },
+  firerate: {
+    id: 'firerate',
+    name: 'Rapid Receiver',
+    description: 'Cycles your weapon faster with tighter trigger response.',
+    statLabel: (lv) => `+18% fire rate (${lv * 18}% total)`,
+    maxLevel: 4,
+    accent: '#f5a623',
+    weight: 13,
+  },
+  mag: {
+    id: 'mag',
+    name: 'Extended Drum',
+    description: 'Adds magazine capacity and speeds up reload time.',
+    statLabel: (lv) => `+30% mag · -12% reload (Lv ${lv})`,
+    maxLevel: 4,
+    accent: '#e6b84d',
+    weight: 11,
+  },
+  pierce: {
+    id: 'pierce',
+    name: 'Steel Core',
+    description: 'Rounds punch straight through additional zombies.',
+    statLabel: (lv) => `+1 pierce (+${lv} total)`,
+    maxLevel: 3,
+    accent: '#45c4b0',
+    weight: 9,
+  },
+  ricochet: {
+    id: 'ricochet',
+    name: 'Ricochet Tips',
+    description: 'Projectiles bounce off stone walls and fountain cover.',
+    statLabel: (lv) => `+1 wall bounce (${lv} total)`,
+    maxLevel: 2,
+    accent: '#68b5e8',
+    weight: 8,
+  },
+  explosive: {
+    id: 'explosive',
+    name: 'Shrapnel Charge',
+    description: 'Enemies burst in a damaging ember blast on death.',
+    statLabel: (lv) => `Blast radius ${48 + lv * 14}px (Lv ${lv})`,
+    maxLevel: 3,
+    accent: '#ff7043',
+    weight: 8,
+  },
+  speed: {
+    id: 'speed',
+    name: 'Adrenaline Stride',
+    description: 'Sharper footwork and quicker movement speed.',
+    statLabel: (lv) => `+10% move speed (${lv * 10}% total)`,
+    maxLevel: 4,
+    accent: '#8ce04f',
+    weight: 10,
+  },
+  vampire: {
+    id: 'vampire',
+    name: 'Scavenger Tonic',
+    description: 'Restore health periodically after clearing zombie packs.',
+    statLabel: (lv) => `+${lv} HP every 6 kills`,
+    maxLevel: 3,
+    accent: '#e0638d',
+    weight: 8,
+  },
+  dash: {
+    id: 'dash',
+    name: 'Shockwave Dash',
+    description: 'Shortens dash cooldown and knocks back nearby undead.',
+    statLabel: (lv) => `-22% cooldown · knockback (Lv ${lv})`,
+    maxLevel: 3,
+    accent: '#5cd6c3',
+    weight: 9,
+  },
+  medkit: {
+    id: 'medkit',
+    name: 'Field Medkit',
+    description: 'Immediately restores 40 HP and expands maximum health.',
+    statLabel: () => `+40 HP · +20 Max HP`,
+    maxLevel: 99,
+    accent: '#6bd17b',
+    weight: 12,
+  },
+};
+
+export interface EvolutionDef {
+  weaponId: WeaponId;
+  requiredPerk: PerkId;
+  requiredLevel: number;
+  name: string;
+  shortDesc: string;
+  statDelta: string;
+  accent: string;
+  damageMult: number;
+  fireRateMult: number;
+  magMult: number;
+  reloadMult: number;
+  extraPellets: number;
+  extraPierce: number;
+  extraBounces: number;
+  bulletColor: string;
+  explosiveRadius?: number;
+  siphonBonus?: number;
+}
+
+export const WEAPON_EVOLUTIONS: Record<WeaponId, EvolutionDef> = {
+  pistol: {
+    weaponId: 'pistol',
+    requiredPerk: 'ricochet',
+    requiredLevel: 1,
+    name: 'Golden Lawbringer',
+    shortDesc: 'Twin-shot golden bolts that bounce and punch clean through packs.',
+    statDelta: 'EVOLVE · 2x gold bolts · +2 bounce',
+    accent: '#ffd166',
+    damageMult: 1.55,
+    fireRateMult: 1.25,
+    magMult: 1.35,
+    reloadMult: 0.82,
+    extraPellets: 1,
+    extraPierce: 1,
+    extraBounces: 2,
+    bulletColor: '#ffe97d',
+  },
+  shotgun: {
+    weaponId: 'shotgun',
+    requiredPerk: 'explosive',
+    requiredLevel: 1,
+    name: 'Brimstone Coach',
+    shortDesc: 'Incendiary flak shells that detonate on impact and scatter brutes.',
+    statDelta: 'EVOLVE · Explosive shells · +2 pellets',
+    accent: '#ff7043',
+    damageMult: 1.4,
+    fireRateMult: 1.15,
+    magMult: 1.34,
+    reloadMult: 0.85,
+    extraPellets: 2,
+    extraPierce: 0,
+    extraBounces: 0,
+    bulletColor: '#ff8a5b',
+    explosiveRadius: 46,
+  },
+  smg: {
+    weaponId: 'smg',
+    requiredPerk: 'firerate',
+    requiredLevel: 2,
+    name: 'Shredder Tempest',
+    shortDesc: 'Twin-barrel bullet storm with razor tracers and lightning reloads.',
+    statDelta: 'EVOLVE · Twin stream · +35% ROF',
+    accent: '#ffd966',
+    damageMult: 1.32,
+    fireRateMult: 1.35,
+    magMult: 1.5,
+    reloadMult: 0.72,
+    extraPellets: 1,
+    extraPierce: 0,
+    extraBounces: 0,
+    bulletColor: '#fff099',
+  },
+  scatter: {
+    weaponId: 'scatter',
+    requiredPerk: 'pierce',
+    requiredLevel: 1,
+    name: 'Riptide Sawed-Off',
+    shortDesc: 'Ten-pellet piercing volley that turns tight alleys into confetti.',
+    statDelta: 'EVOLVE · 10 pellets · +2 pierce',
+    accent: '#5cd6c3',
+    damageMult: 1.38,
+    fireRateMult: 1.18,
+    magMult: 1.5,
+    reloadMult: 0.82,
+    extraPellets: 2,
+    extraPierce: 2,
+    extraBounces: 0,
+    bulletColor: '#8ef5e6',
+  },
+  rail: {
+    weaponId: 'rail',
+    requiredPerk: 'damage',
+    requiredLevel: 2,
+    name: 'Starlance Cannon',
+    shortDesc: 'Overcharged cyan rail beam that pierces endlessly and blasts targets.',
+    statDelta: 'EVOLVE · Shockwave beam · +5 pierce',
+    accent: '#7ce8da',
+    damageMult: 1.65,
+    fireRateMult: 1.22,
+    magMult: 1.28,
+    reloadMult: 0.82,
+    extraPellets: 0,
+    extraPierce: 5,
+    extraBounces: 0,
+    bulletColor: '#aef9ff',
+    explosiveRadius: 58,
+  },
+  flamer: {
+    weaponId: 'flamer',
+    requiredPerk: 'vampire',
+    requiredLevel: 1,
+    name: 'Soulfire Burner',
+    shortDesc: 'Cursed azure flame stream that burns fiercely and siphons health.',
+    statDelta: 'EVOLVE · Soul siphon · +60% burn',
+    accent: '#7ca8ff',
+    damageMult: 1.6,
+    fireRateMult: 1.18,
+    magMult: 1.4,
+    reloadMult: 0.82,
+    extraPellets: 1,
+    extraPierce: 2,
+    extraBounces: 0,
+    bulletColor: '#8bb8ff',
+    siphonBonus: 1,
+  },
+};
+
+const WEAPON_ORDER: WeaponId[] = ['shotgun', 'smg', 'scatter', 'rail', 'flamer', 'pistol'];
+
+export function generateUpgradeChoices(
+  waveCleared: number,
+  currentWeapon: WeaponId,
+  weaponTier: number,
+  perks: Partial<Record<PerkId, number>>,
+  hp: number,
+  maxHp: number,
+  ownedWeapons: Array<{ id: WeaponId; evolved: boolean }> = []
+): UpgradeChoice[] {
+  const pool: Array<{ choice: UpgradeChoice; weight: number }> = [];
+  const evolutionsReady: UpgradeChoice[] = [];
+
+  for (const owned of ownedWeapons) {
+    if (owned.evolved) continue;
+    const evo = WEAPON_EVOLUTIONS[owned.id];
+    const reqLv = perks[evo.requiredPerk] ?? 0;
+    if (reqLv >= evo.requiredLevel) {
+      evolutionsReady.push({
+        uid: `evolve-${owned.id}`,
+        kind: 'evolution',
+        id: owned.id,
+        title: evo.name,
+        subtitle: `Fused Evolution · ${WEAPONS[owned.id].name} + ${PERKS[evo.requiredPerk].name}`,
+        description: evo.shortDesc,
+        statDelta: evo.statDelta,
+        accent: evo.accent,
+        synergyHint: `FUSED WEAPON`,
+      });
+    }
+  }
+
+  // Offer tuning up current weapon
+  if (weaponTier < 5) {
+    const def = WEAPONS[currentWeapon];
+    pool.push({
+      weight: 13,
+      choice: {
+        uid: `weapon-upgrade-${currentWeapon}-${weaponTier + 1}`,
+        kind: 'weapon',
+        id: currentWeapon,
+        title: `${def.name} Mk.${weaponTier + 1}`,
+        subtitle: `Weapon Upgrade · Tier ${weaponTier + 1}`,
+        description: `Refines barrels and chamber for higher punch and faster handling.`,
+        statDelta: `+18% damage · +10% fire rate`,
+        accent: def.accent,
+        level: weaponTier + 1,
+        maxLevel: 5,
+      },
+    });
+  }
+
+  // Offer unlocking other weapons
+  const availableWeapons = WEAPON_ORDER.filter(
+    (id) => id !== currentWeapon && WEAPON_ORDER.includes(id) && WEAPONS[id].minWave <= waveCleared + 1
+  );
+  for (const wId of availableWeapons) {
+    const def = WEAPONS[wId];
+    const evo = WEAPON_EVOLUTIONS[wId];
+    const perkLv = perks[evo.requiredPerk] ?? 0;
+    const synergyHint =
+      perkLv >= evo.requiredLevel
+        ? `READY → ${evo.name}`
+        : `Fuses w/ ${PERKS[evo.requiredPerk].name}`;
+    pool.push({
+      weight: waveCleared <= 2 ? 12 : 9,
+      choice: {
+        uid: `weapon-new-${wId}`,
+        kind: 'weapon',
+        id: wId,
+        title: def.name,
+        subtitle: `Primary Weapon · Switch`,
+        description: def.shortDesc,
+        statDelta: `${def.pellets > 1 ? `${def.pellets}x` : ''}${def.damage} dmg · ${def.magSize} mag`,
+        accent: def.accent,
+        synergyHint,
+      },
+    });
+  }
+
+  // Offer eligible perks
+  const perkIds = Object.keys(PERKS) as PerkId[];
+  for (const pId of perkIds) {
+    const def = PERKS[pId];
+    const currentLv = perks[pId] ?? 0;
+    if (currentLv >= def.maxLevel) continue;
+
+    // Slight boost to medkit if player is hurt
+    let weight = def.weight;
+    if (pId === 'medkit') {
+      const missingRatio = 1 - hp / maxHp;
+      weight = missingRatio > 0.45 ? 20 : missingRatio > 0.2 ? 12 : 6;
+    }
+
+    // Check if this perk unlocks an evolution synergy with an owned weapon!
+    let synergyHint: string | undefined;
+    for (const owned of ownedWeapons) {
+      if (owned.evolved) continue;
+      const evo = WEAPON_EVOLUTIONS[owned.id];
+      if (evo.requiredPerk === pId) {
+        synergyHint =
+          currentLv + 1 >= evo.requiredLevel
+            ? `Unlocks → ${evo.name}`
+            : `Synergy: ${evo.name} (${currentLv + 1}/${evo.requiredLevel})`;
+        break;
+      }
+    }
+
+    pool.push({
+      weight,
+      choice: {
+        uid: `perk-${pId}-${currentLv + 1}`,
+        kind: 'perk',
+        id: pId,
+        title: def.name,
+        subtitle: pId === 'medkit' ? 'Recovery · Instant' : `Combat Perk · Lv ${currentLv + 1}`,
+        description: def.description,
+        statDelta: def.statLabel(currentLv + 1),
+        accent: def.accent,
+        level: currentLv + 1,
+        maxLevel: pId === 'medkit' ? undefined : def.maxLevel,
+        synergyHint,
+      },
+    });
+  }
+
+  // Weighted sampling without replacement, preferring at least 1 weapon option
+  const picked: UpgradeChoice[] = [];
+  const usedIds = new Set<string>();
+
+  const pickOne = (items: Array<{ choice: UpgradeChoice; weight: number }>) => {
+    const eligible = items.filter((item) => !usedIds.has(`${item.choice.kind}:${item.choice.id}`));
+    if (eligible.length === 0) return null;
+    const total = eligible.reduce((sum, item) => sum + item.weight, 0);
+    let r = Math.random() * total;
+    for (const item of eligible) {
+      r -= item.weight;
+      if (r <= 0) return item.choice;
+    }
+    return eligible[eligible.length - 1].choice;
+  };
+
+  // Always guarantee an eligible weapon evolution synergy card in slot 1!
+  if (evolutionsReady.length > 0) {
+    const evoPick = evolutionsReady[Math.floor(Math.random() * evolutionsReady.length)];
+    picked.push(evoPick);
+    usedIds.add(`weapon:${evoPick.id}`);
+    usedIds.add(`evolution:${evoPick.id}`);
+  }
+
+  // First remaining slot guarantees a weapon choice when available
+  if (!picked.some((c) => c.kind === 'weapon' || c.kind === 'evolution')) {
+    const weaponItems = pool.filter((item) => item.choice.kind === 'weapon');
+    const firstWeapon = pickOne(weaponItems);
+    if (firstWeapon) {
+      picked.push(firstWeapon);
+      usedIds.add(`${firstWeapon.kind}:${firstWeapon.id}`);
+    }
+  }
+
+  while (picked.length < 3) {
+    // Cap weapon cards at 2 so perks are always represented
+    const weaponCount = picked.filter((c) => c.kind === 'weapon').length;
+    const candidates =
+      weaponCount >= 2 ? pool.filter((item) => item.choice.kind === 'perk') : pool;
+    const next = pickOne(candidates) ?? pickOne(pool);
+    if (!next) break;
+    picked.push(next);
+    usedIds.add(`${next.kind}:${next.id}`);
+  }
+
+  // Shuffle presentation order lightly so slot 1 isn't always weapon
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+
+  return picked;
+}

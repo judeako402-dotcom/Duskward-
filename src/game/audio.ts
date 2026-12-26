@@ -1,0 +1,575 @@
+import { loadAudioSettings, saveAudioSettings, saveMuted } from './storage';
+import type { AudioSettings, EnemyKind, MapId, SurvivorClassId, WeaponId } from './types';
+
+class GameAudio {
+  private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private ambienceGain: GainNode | null = null;
+  private ambienceFilter: BiquadFilterNode | null = null;
+  private ambienceSource: AudioBufferSourceNode | null = null;
+  private tensionOsc: OscillatorNode | null = null;
+  private tensionGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+
+  private settings: AudioSettings = loadAudioSettings();
+  private currentMap: MapId = 'square';
+  private bossActive = false;
+  private lastHitTime = 0;
+  private lastKillTime = 0;
+  private lastGroanTime = 0;
+  private lastMaterialTime = 0;
+
+  isMuted(): boolean {
+    return this.settings.muted;
+  }
+
+  getSettings(): AudioSettings {
+    return { ...this.settings };
+  }
+
+  setSfxVolume(vol: number): void {
+    this.settings.sfxVolume = Math.max(0, Math.min(1, vol));
+    saveAudioSettings(this.settings.sfxVolume, this.settings.ambienceVolume);
+    this.applyGains();
+  }
+
+  setAmbienceVolume(vol: number): void {
+    this.settings.ambienceVolume = Math.max(0, Math.min(1, vol));
+    saveAudioSettings(this.settings.sfxVolume, this.settings.ambienceVolume);
+    this.applyGains();
+  }
+
+  toggleMute(): boolean {
+    this.settings.muted = !this.settings.muted;
+    saveMuted(this.settings.muted);
+    this.applyGains();
+    return this.settings.muted;
+  }
+
+  setMapAmbience(mapId: MapId): void {
+    this.currentMap = mapId;
+    if (!this.ambienceFilter || !this.ctx) return;
+    const freq =
+      mapId === 'subway' ? 145 : mapId === 'cemetery' ? 280 : mapId === 'rooftop' ? 420 : 320;
+    this.ambienceFilter.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.35);
+  }
+
+  setBossTension(active: boolean): void {
+    if (this.bossActive === active) return;
+    this.bossActive = active;
+    if (!this.tensionGain || !this.ctx) return;
+    const target = active && !this.settings.muted ? 0.14 * this.settings.ambienceVolume : 0.0001;
+    this.tensionGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.45);
+  }
+
+  private applyGains(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(this.settings.muted ? 0 : 0.46, now, 0.04);
+    }
+    if (this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(this.settings.sfxVolume, now, 0.04);
+    }
+    if (this.ambienceGain) {
+      this.ambienceGain.gain.setTargetAtTime(this.settings.ambienceVolume * 0.12, now, 0.08);
+    }
+    if (this.tensionGain) {
+      const target =
+        this.bossActive && !this.settings.muted ? 0.14 * this.settings.ambienceVolume : 0.0001;
+      this.tensionGain.gain.setTargetAtTime(target, now, 0.2);
+    }
+  }
+
+  unlock(): void {
+    try {
+      if (!this.ctx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.settings.muted ? 0 : 0.46;
+        this.masterGain.connect(this.ctx.destination);
+
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = this.settings.sfxVolume;
+        this.sfxGain.connect(this.masterGain);
+
+        this.ambienceGain = this.ctx.createGain();
+        this.ambienceGain.gain.value = this.settings.ambienceVolume * 0.12;
+        this.ambienceGain.connect(this.masterGain);
+
+        this.noiseBuffer = this.createNoiseBuffer(this.ctx, 1.5);
+        this.startAmbienceLoop();
+        this.setMapAmbience(this.currentMap);
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+    } catch {
+      // Audio unavailable
+    }
+  }
+
+  private startAmbienceLoop(): void {
+    if (!this.ctx || !this.ambienceGain || !this.noiseBuffer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 320;
+    filter.Q.value = 1.6;
+
+    // Gentle wind swell LFO
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.14;
+    lfoGain.gain.value = 110;
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+    lfo.start();
+
+    src.connect(filter);
+    filter.connect(this.ambienceGain);
+    src.start();
+    this.ambienceSource = src;
+    this.ambienceFilter = filter;
+
+    // Low pulsing boss tension drone
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 54;
+    const tFilter = this.ctx.createBiquadFilter();
+    tFilter.type = 'lowpass';
+    tFilter.frequency.value = 135;
+
+    const tLfo = this.ctx.createOscillator();
+    const tLfoGain = this.ctx.createGain();
+    tLfo.type = 'sine';
+    tLfo.frequency.value = 1.4;
+    tLfoGain.gain.value = 45;
+    tLfo.connect(tLfoGain);
+    tLfoGain.connect(tFilter.frequency);
+    tLfo.start();
+
+    const tGain = this.ctx.createGain();
+    tGain.gain.value = 0.0001;
+
+    osc.connect(tFilter);
+    tFilter.connect(tGain);
+    tGain.connect(this.masterGain!);
+    osc.start();
+    this.tensionOsc = osc;
+    this.tensionGain = tGain;
+  }
+
+  private createNoiseBuffer(ctx: AudioContext, seconds = 0.5): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+
+  private ready(): boolean {
+    return !this.settings.muted && this.ctx !== null && this.sfxGain !== null && this.ctx.state === 'running';
+  }
+
+  private burstNoise(
+    duration: number,
+    filterFreq: number,
+    filterType: BiquadFilterType,
+    gainPeak: number,
+    q = 1.0
+  ): void {
+    if (!this.ready() || !this.ctx || !this.sfxGain || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterFreq, t);
+    filter.Q.value = q;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainPeak, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    src.start(t);
+    src.stop(t + duration + 0.02);
+  }
+
+  private tone(
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    duration: number,
+    gainPeak: number,
+    delay = 0
+  ): void {
+    if (!this.ready() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(startFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq), t + duration);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(gainPeak, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  }
+
+  playShot(weapon: WeaponId): void {
+    if (!this.ready()) return;
+    const jitter = 0.94 + Math.random() * 0.12;
+    switch (weapon) {
+      case 'pistol':
+        this.burstNoise(0.075, 1900 * jitter, 'bandpass', 0.42, 0.9);
+        this.tone('triangle', 220 * jitter, 68, 0.08, 0.3);
+        break;
+      case 'shotgun':
+        this.burstNoise(0.17, 940 * jitter, 'lowpass', 0.78);
+        this.tone('sawtooth', 140 * jitter, 36, 0.16, 0.42);
+        break;
+      case 'smg':
+        this.burstNoise(0.05, 2400 * jitter, 'bandpass', 0.28, 1.3);
+        this.tone('square', 270 * jitter, 90, 0.045, 0.16);
+        break;
+      case 'scatter':
+        this.burstNoise(0.21, 800 * jitter, 'lowpass', 0.84);
+        this.tone('sawtooth', 120 * jitter, 30, 0.2, 0.48);
+        break;
+      case 'rail':
+        this.tone('sawtooth', 760 * jitter, 140, 0.18, 0.32);
+        this.tone('sine', 1240 * jitter, 320, 0.14, 0.22);
+        this.burstNoise(0.09, 3200, 'highpass', 0.22);
+        break;
+      case 'flamer':
+        this.burstNoise(0.08, 520 * jitter, 'bandpass', 0.19, 0.7);
+        break;
+    }
+  }
+
+  playEmptyClick(): void {
+    if (!this.ready()) return;
+    this.tone('square', 880, 520, 0.03, 0.12);
+  }
+
+  playReload(done: boolean): void {
+    if (!this.ready()) return;
+    if (done) {
+      this.tone('triangle', 420, 680, 0.06, 0.2);
+      this.tone('triangle', 680, 920, 0.05, 0.16, 0.05);
+    } else {
+      this.tone('square', 340, 210, 0.05, 0.15);
+    }
+  }
+
+  playHit(heavy = false): void {
+    if (!this.ready() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastHitTime < 0.04) return;
+    this.lastHitTime = now;
+    this.tone('triangle', heavy ? 160 : 210, 55, heavy ? 0.09 : 0.055, heavy ? 0.28 : 0.18);
+  }
+
+  playKill(isBig = false): void {
+    if (!this.ready() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (!isBig && now - this.lastKillTime < 0.05) return;
+    this.lastKillTime = now;
+    this.burstNoise(isBig ? 0.24 : 0.1, isBig ? 460 : 760, 'lowpass', isBig ? 0.48 : 0.26);
+    this.tone('sawtooth', isBig ? 130 : 185, 42, isBig ? 0.22 : 0.11, isBig ? 0.36 : 0.2);
+  }
+
+  playExplosion(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.32, 340, 'lowpass', 0.72);
+    this.tone('sawtooth', 105, 26, 0.28, 0.44);
+  }
+
+  playDash(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.14, 1400, 'bandpass', 0.26, 0.8);
+    this.tone('sine', 280, 540, 0.09, 0.14);
+  }
+
+  playPlayerHurt(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.16, 420, 'lowpass', 0.45);
+    this.tone('sawtooth', 165, 58, 0.18, 0.34);
+  }
+
+  playPickup(kind: 'medkit' | 'overdrive' | 'relic'): void {
+    if (!this.ready()) return;
+    if (kind === 'medkit') {
+      this.tone('triangle', 440, 440, 0.08, 0.22);
+      this.tone('triangle', 587, 587, 0.12, 0.24, 0.07);
+    } else if (kind === 'overdrive') {
+      this.tone('square', 330, 660, 0.09, 0.16);
+      this.tone('square', 495, 990, 0.12, 0.16, 0.07);
+    } else {
+      this.tone('triangle', 587, 880, 0.1, 0.24);
+      this.tone('triangle', 880, 1174, 0.16, 0.24, 0.08);
+    }
+  }
+
+  playWaveClear(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 330, 330, 0.14, 0.22);
+    this.tone('triangle', 440, 440, 0.14, 0.22, 0.1);
+    this.tone('triangle', 554, 554, 0.14, 0.24, 0.2);
+    this.tone('triangle', 659, 659, 0.34, 0.26, 0.31);
+  }
+
+  playUpgradePick(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 523, 523, 0.09, 0.22);
+    this.tone('triangle', 659, 659, 0.09, 0.24, 0.07);
+    this.tone('triangle', 784, 784, 0.2, 0.26, 0.14);
+  }
+
+  playBossWarn(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 98, 73, 0.45, 0.32);
+    this.tone('sawtooth', 146, 110, 0.4, 0.22, 0.18);
+  }
+
+  playSpit(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 240, 420, 0.11, 0.15);
+    this.burstNoise(0.08, 1100, 'bandpass', 0.16, 1.4);
+  }
+
+  playGameOver(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 261, 220, 0.28, 0.22);
+    this.tone('sawtooth', 207, 174, 0.32, 0.22, 0.22);
+    this.tone('sawtooth', 164, 110, 0.55, 0.26, 0.46);
+  }
+
+  playWeaponSwap(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 320, 490, 0.05, 0.18);
+    this.burstNoise(0.03, 2100, 'highpass', 0.1);
+  }
+
+  playActiveReload(success: boolean): void {
+    if (!this.ready()) return;
+    if (success) {
+      this.tone('triangle', 660, 990, 0.08, 0.26);
+      this.tone('triangle', 990, 1320, 0.13, 0.28, 0.06);
+    } else {
+      this.tone('sawtooth', 190, 110, 0.1, 0.22);
+    }
+  }
+
+  playMolotovThrow(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.14, 980, 'bandpass', 0.24, 1.1);
+    this.tone('sine', 420, 210, 0.14, 0.15);
+  }
+
+  playMolotovShatter(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.09, 4200, 'highpass', 0.36);
+    this.burstNoise(0.32, 480, 'lowpass', 0.56);
+    this.tone('sawtooth', 150, 42, 0.22, 0.28);
+  }
+
+  playCrateBreak(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.12, 920, 'bandpass', 0.38, 0.7);
+    this.tone('square', 175, 65, 0.08, 0.22);
+  }
+
+  playScreamerScreech(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 520, 1120, 0.22, 0.18);
+    this.tone('triangle', 780, 390, 0.32, 0.16, 0.18);
+    this.burstNoise(0.28, 1900, 'bandpass', 0.2, 2.2);
+  }
+
+  playShardPickup(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 880, 1320, 0.08, 0.16);
+    this.tone('triangle', 1320, 1760, 0.1, 0.14, 0.04);
+  }
+
+  playArmoryBuy(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 523, 659, 0.08, 0.24);
+    this.tone('triangle', 784, 1046, 0.15, 0.24, 0.07);
+  }
+
+  playEvolution(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 440, 554, 0.12, 0.28, 0);
+    this.tone('triangle', 554, 659, 0.14, 0.3, 0.08);
+    this.tone('triangle', 659, 880, 0.22, 0.34, 0.16);
+    this.burstNoise(0.24, 2400, 'bandpass', 0.18, 1.4);
+  }
+
+  playAchievement(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 659, 988, 0.11, 0.26, 0);
+    this.tone('triangle', 988, 1318, 0.18, 0.28, 0.08);
+  }
+
+  playTrainHorn(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 146, 142, 0.65, 0.22, 0);
+    this.tone('sawtooth', 185, 180, 0.65, 0.18, 0.02);
+    this.burstNoise(0.55, 220, 'lowpass', 0.26);
+  }
+
+  playFountainPulse(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 294, 587, 0.28, 0.22);
+    this.tone('triangle', 440, 880, 0.22, 0.16, 0.06);
+  }
+
+  playSupplyDrop(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 740, 520, 0.22, 0.18);
+    this.tone('sine', 520, 880, 0.18, 0.2, 0.16);
+  }
+
+  playLightning(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.38, 320, 'lowpass', 0.42);
+    this.burstNoise(0.16, 2200, 'highpass', 0.18, 0.6);
+  }
+
+  playBloodMoon(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 82, 55, 0.95, 0.28);
+    this.tone('triangle', 123, 62, 0.85, 0.22, 0.12);
+    this.burstNoise(0.75, 240, 'lowpass', 0.34);
+  }
+
+  playBossMerge(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 180, 92, 0.28, 0.28);
+    this.burstNoise(0.24, 520, 'bandpass', 0.34, 0.8);
+  }
+
+  playLimbTear(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.1, 1450, 'bandpass', 0.34, 0.9);
+    this.tone('square', 140, 58, 0.08, 0.18);
+  }
+
+  playCutsceneBoom(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 110, 48, 0.72, 0.3);
+    this.tone('triangle', 220, 110, 0.6, 0.22, 0.04);
+    this.burstNoise(0.42, 340, 'lowpass', 0.34);
+  }
+
+  playZombieGroan(kind: EnemyKind): void {
+    if (!this.ready() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastGroanTime < 1.35) return;
+    this.lastGroanTime = now;
+    const jitter = 0.88 + Math.random() * 0.24;
+    if (kind === 'brute' || kind.startsWith('boss_')) {
+      this.tone('sawtooth', 88 * jitter, 52 * jitter, 0.42, 0.2);
+      this.burstNoise(0.32, 290, 'bandpass', 0.16, 1.8);
+    } else if (kind === 'runner') {
+      this.tone('sawtooth', 260 * jitter, 145 * jitter, 0.2, 0.11);
+      this.burstNoise(0.18, 1300, 'bandpass', 0.11, 2.2);
+    } else if (kind === 'spitter' || kind === 'boomer') {
+      this.tone('sine', 135 * jitter, 82 * jitter, 0.28, 0.13);
+      this.burstNoise(0.24, 640, 'bandpass', 0.14, 3.0);
+    } else {
+      this.tone('sawtooth', 118 * jitter, 72 * jitter, 0.32, 0.1);
+      this.burstNoise(0.26, 460, 'bandpass', 0.09, 2.1);
+    }
+  }
+
+  playMaterialHit(material: 'metal' | 'rubber' | 'flesh'): void {
+    if (!this.ready() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastMaterialTime < 0.055) return;
+    this.lastMaterialTime = now;
+    const jitter = 0.92 + Math.random() * 0.16;
+    if (material === 'metal') {
+      this.tone('square', 980 * jitter, 620 * jitter, 0.055, 0.11);
+      this.tone('triangle', 1640 * jitter, 980 * jitter, 0.075, 0.09);
+    } else if (material === 'rubber') {
+      this.tone('sine', 340 * jitter, 180 * jitter, 0.065, 0.13);
+      this.burstNoise(0.05, 860, 'bandpass', 0.08, 1.5);
+    } else {
+      this.burstNoise(0.045, 580 * jitter, 'lowpass', 0.11);
+    }
+  }
+
+  playStashOpen(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 523, 659, 0.1, 0.24, 0);
+    this.tone('triangle', 659, 784, 0.12, 0.26, 0.08);
+    this.tone('triangle', 784, 1046, 0.18, 0.28, 0.16);
+    this.tone('sine', 1318, 1568, 0.22, 0.18, 0.22);
+  }
+
+  playUltimate(classId: SurvivorClassId): void {
+    if (!this.ready()) return;
+    if (classId === 'vanguard') {
+      this.burstNoise(0.38, 640, 'lowpass', 0.58);
+      this.tone('sawtooth', 160, 42, 0.42, 0.36);
+      this.tone('triangle', 480, 960, 0.2, 0.22, 0.04);
+    } else if (classId === 'recon') {
+      this.tone('sine', 880, 220, 0.55, 0.26);
+      this.tone('triangle', 440, 146, 0.5, 0.18, 0.05);
+      this.burstNoise(0.24, 2400, 'highpass', 0.14);
+    } else {
+      this.burstNoise(0.45, 920, 'bandpass', 0.52, 0.7);
+      this.tone('sawtooth', 220, 74, 0.38, 0.3);
+      this.tone('triangle', 620, 310, 0.25, 0.2, 0.06);
+    }
+  }
+
+  playKillCamBoom(): void {
+    if (!this.ready()) return;
+    this.tone('sawtooth', 98, 28, 0.95, 0.44);
+    this.tone('triangle', 196, 56, 0.72, 0.3, 0.04);
+    this.burstNoise(0.65, 290, 'lowpass', 0.5);
+  }
+
+  playRailShock(): void {
+    if (!this.ready()) return;
+    this.tone('square', 620, 180, 0.12, 0.15);
+    this.burstNoise(0.11, 2900, 'bandpass', 0.22, 2.2);
+  }
+
+  playGraveGrab(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.18, 520, 'bandpass', 0.26, 1.3);
+    this.tone('sawtooth', 120, 62, 0.22, 0.2);
+  }
+
+  // Keep reference to prevent GC warnings
+  getAmbienceActive(): boolean {
+    return this.ambienceSource !== null && this.tensionOsc !== null;
+  }
+}
+
+export const gameAudio = new GameAudio();

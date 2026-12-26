@@ -1,0 +1,6 @@
+{
+  "name": "Duskward",
+  "description": "A pixel-art top-down 2D zombie arena shooter set in an overgrown dusk town square with smooth mouse-aimed combat, between-wave weapon upgrades, escalating waves, and a local high score leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
