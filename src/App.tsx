@@ -13,6 +13,7 @@ import { PauseModal } from './components/PauseModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 import { UpgradeModal } from './components/UpgradeModal';
+import { WorldMapModal } from './components/WorldMapModal';
 import { gameAudio } from './game/audio';
 import { DuskwardEngine } from './game/engine';
 import { SURVIVOR_CLASS_MAP } from './game/meta';
@@ -114,9 +115,22 @@ const INITIAL_HUD: HudSnapshot = {
   inShelter: false,
   shoveReady: true,
   shoveCooldownRatio: 1,
+  meleeId: 'knife',
+  meleeName: 'Combat Knife',
+  meleeTier: 1,
   relics: [],
   companionsCount: 0,
   survivorsRescued: 0,
+  flares: 2,
+  maxFlares: 3,
+  squadStance: 'follow',
+  rerollsLeft: 2,
+  banishesLeft: 2,
+  worldMapOpen: false,
+  worldMap: null,
+  playerHitFlash: 0,
+  holdoutProgress: null,
+  holdoutLabel: null,
 };
 
 function detectTouchDevice(): boolean {
@@ -346,6 +360,26 @@ export default function App() {
     engineRef.current?.skipCutscene();
   }, []);
 
+  const handleFlare = useCallback(() => {
+    engineRef.current?.triggerFlare();
+  }, []);
+
+  const handleCycleSquad = useCallback(() => {
+    engineRef.current?.cycleSquadStance();
+  }, []);
+
+  const handleToggleWorldMap = useCallback(() => {
+    engineRef.current?.toggleWorldMap();
+  }, []);
+
+  const handleRerollUpgrades = useCallback(() => {
+    engineRef.current?.rerollUpgrades();
+  }, []);
+
+  const handleBanishUpgrade = useCallback((index: number) => {
+    engineRef.current?.banishUpgrade(index);
+  }, []);
+
   const overlayOpen = showLeaderboard || showArmory || showGuide;
   const showTouchControls =
     hud.state === 'PLAYING' &&
@@ -378,6 +412,10 @@ export default function App() {
           onPause={handlePause}
           onToggleMute={handleToggleMute}
           onSwapSlot={handleSwapSlot}
+          onShove={handleTouchShove}
+          onFlare={handleFlare}
+          onCycleSquad={handleCycleSquad}
+          onToggleMap={handleToggleWorldMap}
           onSkipCutscene={handleSkipCutscene}
         />
       ) : null}
@@ -414,8 +452,16 @@ export default function App() {
           wave={hud.wave}
           waveBonus={hud.waveBonus}
           choices={hud.upgradeChoices}
+          rerollsLeft={hud.rerollsLeft}
+          banishesLeft={hud.banishesLeft}
           onPick={handlePickUpgrade}
+          onReroll={handleRerollUpgrades}
+          onBanish={handleBanishUpgrade}
         />
+      ) : null}
+
+      {hud.worldMapOpen && hud.worldMap && hud.state === 'PLAYING' ? (
+        <WorldMapModal map={hud.worldMap} onClose={handleToggleWorldMap} />
       ) : null}
 
       {hud.state === 'PAUSED' && !overlayOpen ? (

@@ -1,6 +1,7 @@
 import type {
   EnemyKind,
   LampNode,
+  MeleeWeaponId,
   MetaUpgradeId,
   PerkId,
   PickupKind,
@@ -131,109 +132,176 @@ export interface SpritePair {
   flashFrames: HTMLCanvasElement[];
 }
 
-// Survivor (16x16, crisp 4-frame walk cycle: Left Stride -> Pass -> Right Stride -> Pass)
+// Tall Detailed Survivor (20x28, crisp Zombie Pack proportions with expressive face, scarf, belt, boots!)
 const SURVIVOR_PALETTE: Record<string, string> = {
-  o: '#12151e',
-  h: '#4e3528',
-  H: '#6b4936',
-  s: '#ecc4a0',
-  S: '#d2a27d',
+  o: '#11141a',
+  h: '#593c2c',
+  H: '#7a543c',
+  s: '#f0c8a4',
+  S: '#d4a37b',
+  e: '#1a1f28',
+  w: '#ffffff',
   t: '#45c4b0',
-  T: '#2a8f82',
-  c: '#41506b',
-  C: '#2b3549',
-  p: '#323c52',
-  b: '#2b2421',
-  g: '#d9a441',
+  T: '#2a8c80',
+  c: '#465873',
+  C: '#2d3a4f',
+  p: '#323c4e',
+  P: '#212836',
+  b: '#2e241e',
+  B: '#4a3a30',
+  g: '#e0b25c',
+  m: '#6e7682',
 };
 
 const CLASS_SURVIVOR_PALETTES: Record<SurvivorClassId, Record<string, string>> = {
   vanguard: SURVIVOR_PALETTE,
   recon: {
     ...SURVIVOR_PALETTE,
-    t: '#f5b841', // amber scarf
+    t: '#f5b841',
     T: '#b87a1a',
-    c: '#4c5742', // olive scout jacket
-    C: '#323b2c',
-    p: '#3a3f4a',
-    g: '#7ce8da', // tactical goggles glint
+    c: '#556648',
+    C: '#37422f',
+    p: '#383d46',
+    P: '#242830',
+    g: '#7ce8da',
+    h: '#3e322b',
+    H: '#5c493e',
   },
   pyro: {
     ...SURVIVOR_PALETTE,
-    t: '#ff6448', // crimson scarf
-    T: '#b52f20',
-    c: '#59292b', // heavy ember-proof coat
-    C: '#38191b',
-    p: '#2f2933',
-    g: '#ffd166', // brass tank buckles
+    t: '#e85d4a',
+    T: '#a32f22',
+    c: '#6e342f',
+    C: '#47201d',
+    p: '#332b34',
+    P: '#201a21',
+    g: '#ffd166',
+    h: '#2c2726',
+    H: '#4a413e',
   },
 };
 
-const SURVIVOR_F1 = [
-  '.....oooooo.....',
-  '....oHHhhHho....',
-  '...oHhhsssHho...',
-  '...ohhsssssho...',
-  '...oHhsSSssho...',
-  '..oottttttttoo..',
-  '.oTTttccccTTbbo.',
-  '.oCccgcccgccCbo.',
-  '.oCcCCCCCCccCoo.',
-  '..oCppppppppCo..',
-  '.ooppCo..oCppo..',
-  '.obboo....obbo..',
-  '..ooo......ooo..',
-];
+function bakeTallSurvivorFrame(
+  classId: SurvivorClassId,
+  pal: Record<string, string>,
+  frameIdx: 0 | 1 | 2 | 3,
+  flash: boolean
+): HTMLCanvasElement {
+  const [c, ctx] = createCanvas(20, 28);
+  const px = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = flash ? '#fff9eb' : color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  };
+  const o = pal.o;
+  const bobY = frameIdx === 1 || frameIdx === 3 ? -1 : 0;
+  const legSwing = frameIdx === 0 ? -2 : frameIdx === 2 ? 2 : 0;
 
-const SURVIVOR_F2 = [
-  '................',
-  '.....oooooo.....',
-  '....oHHhhHho....',
-  '...oHhhsssHho...',
-  '...ohhsssssho...',
-  '...oHhsSSssho...',
-  '..oottttttttoo..',
-  '.oTTttccccTToo..',
-  '.oCccgcccgccCoo.',
-  '.oCcCCCCCCccCbo.',
-  '..oCppppppppCo..',
-  '...ooCCppCCoo...',
-  '...obbo..obbo...',
-  '....oo....oo....',
-];
+  // Back tactical backpack
+  px(2, 11 + bobY, 4, 8, o);
+  px(3, 12 + bobY, 2, 6, classId === 'pyro' ? '#a83c2c' : '#5e4c3a');
+  px(3, 13 + bobY, 2, 1, pal.g);
 
-const SURVIVOR_F3 = [
-  '.....oooooo.....',
-  '....oHHhhHho....',
-  '...oHhhsssHho...',
-  '...ohhsssssho...',
-  '...oHhsSSssho...',
-  '..oottttttttoo..',
-  '.oTTttccccTTbbo.',
-  '.oCccgcccgccCbo.',
-  '.oCcCCCCCCccCoo.',
-  '..oCppppppppCo..',
-  '..oCppo..oppCo..',
-  '..obbo....obboo.',
-  '..ooo......ooo..',
-];
+  // Legs (animated tall stride with heavy boots)
+  const lx = 6 + Math.max(-1, Math.min(1, legSwing));
+  const rx = 11 - Math.max(-1, Math.min(1, legSwing));
+  const ly = 20 + (frameIdx === 0 ? -1 : frameIdx === 2 ? 1 : 0);
+  const ry = 20 + (frameIdx === 2 ? -1 : frameIdx === 0 ? 1 : 0);
 
-const SURVIVOR_F4 = [
-  '................',
-  '.....oooooo.....',
-  '....oHHhhHho....',
-  '...oHhhsssHho...',
-  '...ohhsssssho...',
-  '...oHhsSSssho...',
-  '.ooTttttttttoo..',
-  '.oTTttccccTToo..',
-  '.oCccgcccgccCoo.',
-  '.oCcCCCCCCccCbo.',
-  '..oCppppppppCo..',
-  '...ooCCppCCoo...',
-  '...obbo..obbo...',
-  '....oo....oo....',
-];
+  px(lx - 1, ly - 1, 5, 7, o);
+  px(lx, ly, 3, 4, pal.p);
+  px(lx, ly, 1, 4, pal.P);
+  px(lx, ly + 4, 4, 2, pal.b);
+  px(lx + 1, ly + 4, 2, 1, pal.B);
+
+  px(rx - 1, ry - 1, 5, 7, o);
+  px(rx, ry, 3, 4, pal.p);
+  px(rx + 2, ry, 1, 4, pal.P);
+  px(rx, ry + 4, 4, 2, pal.b);
+  px(rx + 1, ry + 4, 2, 1, pal.B);
+
+  // Torso jacket + shaded belt + tactical harness
+  px(4, 11 + bobY, 12, 10, o);
+  px(5, 12 + bobY, 10, 8, pal.c);
+  px(5, 12 + bobY, 2, 8, pal.C);
+  px(13, 12 + bobY, 2, 8, pal.C);
+  // Inner shirt / zipper / chest straps
+  px(9, 12 + bobY, 2, 6, pal.m);
+  px(7, 13 + bobY, 1, 5, '#1d222b');
+  px(12, 13 + bobY, 1, 5, '#1d222b');
+  // Utility belt + brass buckle
+  px(5, 18 + bobY, 10, 2, pal.b);
+  px(9, 18 + bobY, 2, 2, pal.g);
+
+  // Scarf wrap around neck
+  px(4, 10 + bobY, 12, 3, o);
+  px(5, 11 + bobY, 10, 2, pal.t);
+  px(5, 12 + bobY, 10, 1, pal.T);
+
+  // Arms swinging gently with walk cycle
+  const backArmY = 13 + bobY + (frameIdx === 0 ? 1 : frameIdx === 2 ? -1 : 0);
+  px(2, backArmY, 3, 6, o);
+  px(3, backArmY + 1, 2, 3, pal.C);
+  px(3, backArmY + 4, 2, 1, pal.s);
+
+  const frontArmY = 13 + bobY + (frameIdx === 0 ? -1 : frameIdx === 2 ? 1 : 0);
+  px(14, frontArmY, 4, 6, o);
+  px(15, frontArmY + 1, 2, 3, pal.c);
+  px(15, frontArmY + 4, 2, 1, pal.s);
+
+  // Tall expressive Head with clear face, eyebrows, eyes, nose, jawline
+  const hx = 5;
+  const hy = 2 + bobY;
+  px(hx - 1, hy - 1, 12, 10, o);
+  px(hx, hy, 10, 8, pal.s);
+  px(hx, hy + 6, 10, 2, pal.S); // chin shading
+
+  if (classId === 'pyro') {
+    // Gas mask respirator + amber glowing goggles
+    px(hx + 1, hy + 3, 9, 4, '#24292e');
+    px(hx + 2, hy + 4, 3, 2, '#ffbe4d');
+    px(hx + 6, hy + 4, 3, 2, '#ffbe4d');
+    px(hx + 3, hy + 4, 1, 1, '#ffffff');
+    px(hx + 7, hy + 4, 1, 1, '#ffffff');
+    px(hx + 4, hy + 6, 3, 2, '#5e646b');
+    px(hx + 5, hy + 7, 1, 1, '#1a1c20');
+  } else {
+    // Expressive eyes, sclera, dark brows, subtle nose & smirk
+    px(hx + 2, hy + 3, 2, 1, pal.h); // left brow
+    px(hx + 7, hy + 3, 2, 1, pal.h); // right brow
+    px(hx + 2, hy + 4, 1, 2, pal.w);
+    px(hx + 3, hy + 4, 1, 2, pal.e);
+    px(hx + 7, hy + 4, 1, 2, pal.w);
+    px(hx + 8, hy + 4, 1, 2, pal.e);
+    px(hx + 5, hy + 5, 1, 1, pal.S); // nose
+    px(hx + 4, hy + 7, 3, 1, '#7a483a'); // determined mouth
+  }
+
+  // Distinctive class headwear
+  if (classId === 'vanguard') {
+    // Tactical peaked cap with brass emblem
+    px(hx - 1, hy - 2, 12, 4, o);
+    px(hx, hy - 1, 10, 3, '#334257');
+    px(hx, hy - 1, 10, 1, '#4c617d');
+    px(hx + 4, hy, 2, 1, pal.g);
+    px(hx + 1, hy + 2, 10, 1, '#1e2736'); // visor bill
+  } else if (classId === 'recon') {
+    // Scout hood + forehead teal goggles
+    px(hx - 1, hy - 2, 12, 4, o);
+    px(hx, hy - 1, 10, 3, '#4c5942');
+    px(hx + 1, hy + 1, 4, 2, '#1a2426');
+    px(hx + 6, hy + 1, 4, 2, '#1a2426');
+    px(hx + 2, hy + 1, 2, 1, '#7ce8da');
+    px(hx + 7, hy + 1, 2, 1, '#7ce8da');
+  } else {
+    // Heavy fire-resistant helmet + yellow stripe
+    px(hx - 2, hy - 2, 14, 5, o);
+    px(hx - 1, hy - 1, 12, 3, '#9c3228');
+    px(hx, hy - 1, 10, 1, '#c94a3c');
+    px(hx - 1, hy + 1, 12, 1, '#e8c448');
+  }
+
+  return c;
+}
 
 // Shambler
 const SHAMBLER_PAL: Record<string, string> = {
@@ -754,46 +822,150 @@ const BOSS_WARDEN_F2 = [
   '...oooo............oooo...',
 ];
 
+// Chunky Black-Outlined Pixel-Art Weapons (inspired by weapon sheets!)
 const WEAPON_MATRICES: Record<WeaponId, { rows: string[]; pal: Record<string, string>; muzzleX: number }> = {
   pistol: {
-    rows: ['.ooooooo', 'oSSSSSSo', 'oBBooBB.', '.oo.....'],
-    pal: { o: '#11141c', S: '#9ba5b8', B: '#4e5566' },
-    muzzleX: 8,
+    rows: [
+      '..oooooooooo.',
+      '.oSSWSSSSSSSo',
+      '.oBBBBBBSSo..',
+      '.oBBooBB.....',
+      '.oBBo.oo.....',
+      '..oo.........',
+    ],
+    pal: { o: '#101216', S: '#9ea8b8', W: '#d9e2f0', B: '#4a5263' },
+    muzzleX: 13,
   },
   shotgun: {
-    rows: ['..oooooooooooooo', 'ooWWBBBBSSSSSSSSo', 'oWWWBBBBBBoooo..', '.oo..oooo.......'],
-    pal: { o: '#11141c', W: '#8a5233', B: '#474f63', S: '#adb8cb' },
-    muzzleX: 16,
+    rows: [
+      '....oooooooooooooooooo',
+      '..ooWBBBBBBSSSSSSSSWSo',
+      'ooWWWBBBBBBBBWWoooSSo.',
+      'oWWoo..oWWooo.........',
+      '.oo.....oo............',
+    ],
+    pal: { o: '#101216', W: '#a8643e', B: '#3e4554', S: '#b8c3d4' },
+    muzzleX: 22,
   },
   smg: {
-    rows: ['..ooooooooooo', 'ooBBBBSSBBBBo', 'oBBBBooBoBB..', '.oo...oo.....'],
-    pal: { o: '#11141c', B: '#3b4254', S: '#8b95ab' },
-    muzzleX: 13,
-  },
-  scatter: {
-    rows: ['.oooooooooooo', 'oWWBBBBSSSooo', 'oWWBBBBSSSooo', '.oo.ooooo....'],
-    pal: { o: '#11141c', W: '#994e34', B: '#3c4352', S: '#c2cbd9' },
-    muzzleX: 13,
-  },
-  rail: {
-    rows: ['..oooooooooooooooo', 'ooBBBTTSSSSTTTSSSo', 'oBBBBTTTTTTTToooo.', '.oo..oooooooo.....'],
-    pal: { o: '#11141c', B: '#313b4f', S: '#b2c2d9', T: '#45c4b0' },
+    rows: [
+      '.....oooooooooooo..',
+      '..oooBBBBSSWSSBBoo.',
+      'ooBBBBBBSSBBBBSSSo.',
+      '.oBBooBBo.oBBo.oo..',
+      '..oo..oo..oBBo.....',
+      '...........oo......',
+    ],
+    pal: { o: '#101216', B: '#383f4f', S: '#909bb0', W: '#d5deeb' },
     muzzleX: 18,
   },
+  scatter: {
+    rows: [
+      '..oooooooooooooo..',
+      '.oWWBBBBBSSSWWSSo.',
+      'oWWWBBBBBSSSSSSSSo',
+      'oWWo.oBBBooooooo..',
+      '.oo...ooo.........',
+    ],
+    pal: { o: '#101216', W: '#9c4e32', B: '#3b4252', S: '#cdd6e3' },
+    muzzleX: 18,
+  },
+  rail: {
+    rows: [
+      '....ooooooooooooooooooo',
+      '.oooBBBTTWWSSSSTTTSSWWo',
+      'oBBBBBBTTTTTTTTTTTSSoo.',
+      '.oo..ooBBo...ooooooo...',
+      '.......oo..............',
+    ],
+    pal: { o: '#0e131a', B: '#2e3a4f', S: '#b2c4db', T: '#45c4b0', W: '#d6fff8' },
+    muzzleX: 23,
+  },
   flamer: {
-    rows: ['..ooooooooooooo', 'ooAAABBBBBSSSo.', 'oAAAABBBBBSSSoo', '.ooo.ooooo.....'],
-    pal: { o: '#11141c', A: '#d45a3b', B: '#454c5e', S: '#b8c0cf' },
-    muzzleX: 15,
+    rows: [
+      '.....ooooooooooooooo..',
+      '..oooAAABBBBBSSSWWSSo.',
+      'ooAAAWWWBBBBBSSSoooo..',
+      '.oAAABBBoooYYYYo......',
+      '..ooo.oo...oooo.......',
+    ],
+    pal: { o: '#101116', A: '#d45435', W: '#ff995c', B: '#424959', S: '#b8c4d4', Y: '#ffd166' },
+    muzzleX: 21,
   },
   crossbow: {
-    rows: ['........oo.....', '..ooooWWSSoooo.', 'ooWWBBBBSSSWWWo', '.oo...ooSSoooo.', '........oo.....'],
-    pal: { o: '#14110e', W: '#8f6239', B: '#4a433d', S: '#c2ccb8' },
-    muzzleX: 15,
+    rows: [
+      '..........ooo.......',
+      '..ooooGGSSWWWSSoooo.',
+      'ooWWBBBBBBGGSSSSWWW.',
+      'oWWoooBBGGSSSSoooo..',
+      '..........ooo.......',
+    ],
+    pal: { o: '#12120e', W: '#8f6238', B: '#4a4138', G: '#5c8c4a', S: '#cfd8c5' },
+    muzzleX: 20,
   },
   tesla: {
-    rows: ['..ooooooooooooo..', 'ooBBBCCWWCCSSCCo.', 'oBBBBCCWWCCSSCCo.', '.oo..oo..oo......'],
-    pal: { o: '#0e141c', B: '#353e52', C: '#4bb8e8', W: '#d9f6ff', S: '#9bb2c7' },
-    muzzleX: 17,
+    rows: [
+      '....oooooooooooooooo..',
+      '.oooBBBCCWWSSCCWWCCSo.',
+      'oBBBBBBCCWWSSCCWWCCSo.',
+      '.oo..ooBBoo..oo..oo...',
+      '.......oo.............',
+    ],
+    pal: { o: '#0c121a', B: '#313a4f', C: '#45b8f0', W: '#e0f8ff', S: '#a8bdd4' },
+    muzzleX: 21,
+  },
+};
+
+const MELEE_ICON_MATRICES: Record<MeleeWeaponId, { rows: string[]; pal: Record<string, string> }> = {
+  knife: {
+    rows: [
+      '..........ooo.',
+      '........ooSSWo',
+      '......ooSSWWo.',
+      '....ooSSSSoo..',
+      '..ooGGooo.....',
+      '.oBBGGo.......',
+      'oBBoo.........',
+      '.oo...........',
+    ],
+    pal: { o: '#101216', S: '#9ea8b8', W: '#e8eef5', G: '#c89643', B: '#4d3a2e' },
+  },
+  machete: {
+    rows: [
+      '..........oooo..',
+      '........ooSSSWo.',
+      '......ooSSSSWWo.',
+      '....ooSSSRRSWo..',
+      '..ooSSSSRSooo...',
+      '.oBBGGRoo.......',
+      'oBBo..o.........',
+      '.oo.............',
+    ],
+    pal: { o: '#101216', S: '#98a3b3', W: '#e6edf7', R: '#a83c36', G: '#c89643', B: '#4a3529' },
+  },
+  fire_axe: {
+    rows: [
+      '........ooooo..',
+      '......ooRRWSSo.',
+      '.....oRRRRWSSo.',
+      '....ooRRooWWSo.',
+      '...oWWo...ooo..',
+      '..oWWo.........',
+      '.oRRo..........',
+      'oRRo...........',
+      '.oo............',
+    ],
+    pal: { o: '#101216', R: '#c94032', W: '#c48f5a', S: '#d4dde8' },
+  },
+  chainsaw: {
+    rows: [
+      '......oooooooooooo..',
+      '.oooooRRWWRRSSSSSWo.',
+      'oBBBRRWWBBBBWWWWSSWo',
+      'oBBBRRBBBBooSSSSSWo.',
+      '.oooooooo...oooooo..',
+    ],
+    pal: { o: '#101216', R: '#d44830', W: '#ffd166', B: '#343a47', S: '#c2cbd9' },
   },
 };
 
@@ -1015,6 +1187,7 @@ export interface PixelBank {
   zombieOutfits: Record<ZombieOutfit, { shambler: SpritePair; runner: SpritePair }>;
   weapons: Record<WeaponId, { canvas: HTMLCanvasElement; muzzleX: number }>;
   evolvedWeapons: Record<WeaponId, { canvas: HTMLCanvasElement; muzzleX: number }>;
+  meleeWeapons: Record<MeleeWeaponId, HTMLCanvasElement>;
   pickups: Record<PickupKind, HTMLCanvasElement>;
   fountainWaterFrames: [HTMLCanvasElement, HTMLCanvasElement];
   barrel: HTMLCanvasElement;
@@ -1460,15 +1633,16 @@ function bakeZombieOutfitFrame(
   flash: boolean
 ): HTMLCanvasElement {
   const s = OUTFIT_STYLES[outfit];
-  const [c, ctx] = createCanvas(16, 16);
+  // Tall Zombie Pack proportions (20x28 logical px) with expressive faces, masks, helmets, bloodstains & outfits!
+  const [c, ctx] = createCanvas(20, 28);
   const px = (x: number, y: number, w: number, h: number, color: string) => {
     ctx.fillStyle = flash ? '#fff9eb' : color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   };
 
-  const outline = '#12151d';
+  const outline = '#101218';
+  const blood = '#9e2629';
   const isRunner = archetype === 'runner';
-  // Distinct 4-frame bob & stride geometry
   const bobY = isRunner
     ? frameIdx === 1 || frameIdx === 3
       ? -1
@@ -1476,148 +1650,199 @@ function bakeZombieOutfitFrame(
     : frameIdx === 2
       ? 1
       : 0;
-  const headX = isRunner ? 5 : 4;
+  const headX = isRunner ? 6 : 5;
   const headY = (isRunner ? 3 : 2) + bobY;
-  const torsoX = isRunner ? 4 : 4;
-  const torsoY = headY + 5;
+  const torsoX = 5;
+  const torsoY = headY + 9;
 
-  // Backpack behind torso for hiker
+  // Backpack behind torso for hiker / air tank for hazmat & firefighter
   if (s.backpack) {
-    px(torsoX - 2, torsoY, 3, 5, outline);
-    px(torsoX - 1, torsoY + 1, 2, 3, '#7a5236');
+    px(torsoX - 3, torsoY, 4, 8, outline);
+    px(torsoX - 2, torsoY + 1, 2, 6, '#7a5236');
+  } else if (outfit === 'hazmat') {
+    px(torsoX - 3, torsoY + 1, 3, 6, outline);
+    px(torsoX - 2, torsoY + 2, 2, 4, '#59636b');
   }
 
-  // Legs (4 distinct stride positions)
-  let lx = 5;
-  let ly = torsoY + 5;
-  let rx = 8;
-  let ry = torsoY + 5;
+  // Legs + heavy boots (4-frame lurching stride)
+  let lx = 6;
+  let rx = 11;
+  let ly = torsoY + 8;
+  let ry = torsoY + 8;
   if (isRunner) {
     if (frameIdx === 0) {
-      lx = 3;
-      rx = 10;
-    } else if (frameIdx === 1) {
-      lx = 5;
-      ry -= 1;
-      rx = 8;
-    } else if (frameIdx === 2) {
-      lx = 10;
-      rx = 3;
-    } else {
-      lx = 8;
+      lx = 4;
+      rx = 12;
       ly -= 1;
-      rx = 5;
+    } else if (frameIdx === 1) {
+      lx = 6;
+      rx = 10;
+      ry -= 1;
+    } else if (frameIdx === 2) {
+      lx = 12;
+      rx = 4;
+      ry -= 1;
+    } else {
+      lx = 9;
+      rx = 6;
+      ly -= 1;
     }
   } else {
     if (frameIdx === 0) {
-      lx = 4;
-      rx = 9;
-    } else if (frameIdx === 1) {
       lx = 5;
-      rx = 8;
+      rx = 11;
+    } else if (frameIdx === 1) {
+      lx = 6;
+      rx = 10;
       ry -= 1;
     } else if (frameIdx === 2) {
-      lx = 8;
-      rx = 5;
+      lx = 10;
+      rx = 6;
     } else {
-      lx = 6;
-      rx = 8;
+      lx = 7;
+      rx = 11;
       ly -= 1;
     }
   }
-  // Draw legs + boots
-  px(lx, ly - 1, 3, 3, outline);
-  px(lx + 1, ly - 1, 1, 2, s.pants);
-  px(lx, ly + 1, 3, 1, s.boot);
 
-  px(rx, ry - 1, 3, 3, outline);
-  px(rx + 1, ry - 1, 1, 2, s.pants);
-  px(rx, ry + 1, 3, 1, s.boot);
+  px(lx - 1, ly - 1, 5, 7, outline);
+  px(lx, ly, 3, 4, s.pants);
+  px(lx, ly + 4, 4, 2, s.boot);
 
-  // Torso outline + fill
-  px(torsoX - 1, torsoY - 1, 8, 6, outline);
-  px(torsoX, torsoY, 6, 4, s.coat);
-  px(torsoX, torsoY + 3, 6, 1, s.coatDark);
+  px(rx - 1, ry - 1, 5, 7, outline);
+  px(rx, ry, 3, 4, s.pants);
+  px(rx, ry + 4, 4, 2, s.boot);
 
-  // Outfit-specific torso accents
+  // Back arm
+  const armBob = frameIdx === 0 || frameIdx === 3 ? 0 : 1;
+  px(torsoX - 3, torsoY + 2 + armBob, 3, 6, outline);
+  px(torsoX - 2, torsoY + 3 + armBob, 2, 3, s.coatDark);
+  px(torsoX - 2, torsoY + 6 + armBob, 2, 1, s.visor ? '#1c2026' : s.skinDark);
+
+  // Torso outline + fill + shading
+  px(torsoX - 1, torsoY - 1, 12, 10, outline);
+  px(torsoX, torsoY, 10, 8, s.coat);
+  px(torsoX, torsoY, 2, 8, s.coatDark);
+  px(torsoX + 8, torsoY, 2, 8, s.coatDark);
+  px(torsoX, torsoY + 6, 10, 2, s.coatDark);
+
+  // Outfit-specific iconic details (matching Zombie Pack!)
   if (outfit === 'worker') {
-    px(torsoX + 1, torsoY, 1, 4, '#dfe6ee');
-    px(torsoX + 4, torsoY, 1, 4, '#dfe6ee');
-    px(torsoX, torsoY + 2, 6, 1, '#dfe6ee');
+    px(torsoX + 2, torsoY, 1, 8, '#e3e8ee');
+    px(torsoX + 7, torsoY, 1, 8, '#e3e8ee');
+    px(torsoX, torsoY + 5, 10, 1, '#e3e8ee');
   } else if (outfit === 'businessman' && s.tie) {
-    px(torsoX + 2, torsoY, 2, 1, s.trim ?? '#e5e9f0');
-    px(torsoX + 2, torsoY + 1, 2, 3, s.tie);
+    px(torsoX + 3, torsoY, 4, 2, s.trim ?? '#e5e9f0');
+    px(torsoX + 4, torsoY + 1, 2, 6, s.tie);
+    px(torsoX + 1, torsoY + 4, 2, 2, blood);
   } else if (outfit === 'police') {
-    if (s.badge) px(torsoX + 4, torsoY + 1, 1, 1, s.badge);
-    px(torsoX, torsoY + 3, 6, 1, '#181c24');
-    px(torsoX + 2, torsoY + 3, 2, 1, '#c9d1df');
-  } else if (outfit === 'medic' && s.cross) {
-    px(torsoX + 2, torsoY, 2, 3, '#e04f3e');
-    px(torsoX + 1, torsoY + 1, 4, 1, '#e04f3e');
+    if (s.badge) px(torsoX + 6, torsoY + 2, 2, 2, s.badge);
+    px(torsoX + 2, torsoY, 2, 1, '#181c24');
+    px(torsoX, torsoY + 6, 10, 2, '#181c24');
+    px(torsoX + 4, torsoY + 6, 2, 2, '#c9d1df');
+  } else if (outfit === 'medic') {
+    // Bloodied lab-coat woman with stethoscope + crimson splatter!
+    px(torsoX + 3, torsoY, 4, 8, '#3f6e78');
+    px(torsoX + 4, torsoY + 1, 2, 4, blood);
+    px(torsoX + 2, torsoY + 5, 3, 2, blood);
+    px(torsoX + 6, torsoY + 2, 1, 3, '#1e242b');
+    px(torsoX + 2, torsoY + 2, 1, 3, '#1e242b');
+    px(torsoX + 5, torsoY + 1, 2, 2, '#e04f3e');
   } else if (outfit === 'chef') {
-    px(torsoX + 1, torsoY + 1, 1, 1, '#2c303b');
-    px(torsoX + 4, torsoY + 1, 1, 1, '#2c303b');
-    px(torsoX + 1, torsoY + 2, 1, 1, '#2c303b');
-    px(torsoX + 4, torsoY + 2, 1, 1, '#2c303b');
+    px(torsoX + 2, torsoY + 2, 1, 1, '#2c303b');
+    px(torsoX + 7, torsoY + 2, 1, 1, '#2c303b');
+    px(torsoX + 2, torsoY + 5, 1, 1, '#2c303b');
+    px(torsoX + 7, torsoY + 5, 1, 1, '#2c303b');
+    px(torsoX + 4, torsoY + 3, 3, 3, blood);
   } else if (outfit === 'firefighter') {
-    px(torsoX, torsoY + 1, 6, 1, s.trim ?? '#c9e84a');
-    px(torsoX, torsoY + 3, 6, 1, s.trim ?? '#c9e84a');
+    // Iconic dark turnout coat with high-vis yellow reflective bands!
+    px(torsoX, torsoY + 2, 10, 1, '#d9eb4b');
+    px(torsoX, torsoY + 5, 10, 1, '#d9eb4b');
+    px(torsoX + 4, torsoY, 2, 8, '#23252b');
+  } else if (outfit === 'hazmat') {
+    // Yellow biohazard suit with chest seal seam & black gloves
+    px(torsoX + 4, torsoY, 2, 8, '#2c3038');
+    px(torsoX + 1, torsoY + 2, 2, 2, '#c7b428');
+    px(torsoX + 1, torsoY + 5, 3, 1, '#2c3038');
   } else if (outfit === 'punk') {
-    px(torsoX + 1, torsoY, 1, 1, '#cfd6e4');
-    px(torsoX + 4, torsoY, 1, 1, '#cfd6e4');
-    px(torsoX + 1, torsoY + 2, 4, 1, '#1a1621');
-  } else if (s.trim) {
-    px(torsoX + 2, torsoY + 1, 2, 2, s.trim);
+    px(torsoX + 1, torsoY + 1, 2, 2, '#cfd6e4');
+    px(torsoX + 7, torsoY + 1, 2, 2, '#cfd6e4');
+    px(torsoX + 2, torsoY + 4, 6, 2, blood);
+  } else {
+    px(torsoX + 3, torsoY + 2, 3, 3, blood);
+    if (s.trim) px(torsoX + 1, torsoY + 6, 4, 1, s.trim);
   }
 
-  // Reaching arms (alternating pump/lurch across 4 frames!)
-  const armTopY = torsoY + (frameIdx === 0 || frameIdx === 3 ? 0 : 1);
-  const armBotY = torsoY + (frameIdx === 0 || frameIdx === 3 ? 2 : 1);
-  const armLen = isRunner ? 4 : 3;
-  // Back arm
-  px(torsoX - 2, armBotY, 2, 2, outline);
-  px(torsoX - 1, armBotY, 1, 1, s.coatDark);
-  // Front reaching zombie arm
-  px(torsoX + 6, armTopY - 1, armLen + 1, 3, outline);
-  px(torsoX + 6, armTopY, armLen - 1, 1, s.coat);
-  px(torsoX + 6 + armLen - 1, armTopY, 1, 1, s.visor ? '#1c2026' : s.skin);
+  // Front reaching zombie arm (grabbing forward!)
+  const reachLen = isRunner ? 5 : 4;
+  px(torsoX + 9, torsoY + 1 - armBob, reachLen + 1, 4, outline);
+  px(torsoX + 10, torsoY + 2 - armBob, reachLen - 2, 2, s.coat);
+  px(torsoX + 8 + reachLen, torsoY + 2 - armBob, 2, 2, s.visor ? '#1c2026' : s.skin);
+  px(torsoX + 9 + reachLen, torsoY + 2 - armBob, 1, 1, blood);
 
-  // Head
-  px(headX - 1, headY - 1, 8, 6, outline);
-  px(headX, headY, 6, 4, s.skin);
-  px(headX, headY + 3, 6, 1, s.skinDark);
+  // Tall Expressive Zombie Head with visible face, brows, glowing eyes, open snarling jaw & blood!
+  px(headX - 1, headY - 1, 12, 10, outline);
+  px(headX, headY, 10, 8, s.skin);
+  px(headX, headY + 6, 10, 2, s.skinDark);
 
   if (s.visor) {
-    // Hazmat dark face visor + glowing eyes inside
-    px(headX + 1, headY + 1, 5, 2, '#18212b');
-    px(headX + 2, headY + 1, 1, 1, s.eye);
-    px(headX + 4, headY + 1, 1, 1, s.eye);
+    // Hazmat gas mask visor + circular respirator filter canister!
+    px(headX + 1, headY + 1, 8, 4, '#1b242c');
+    px(headX + 2, headY + 2, 2, 2, '#9ce856');
+    px(headX + 6, headY + 2, 2, 2, '#9ce856');
+    px(headX + 3, headY + 2, 1, 1, '#ffffff');
+    px(headX + 3, headY + 5, 4, 3, '#2d333b');
+    px(headX + 4, headY + 6, 2, 2, '#5e6670');
   } else {
-    px(headX + 2, headY + 2, 1, 1, s.eye);
-    px(headX + 5, headY + 2, 1, 1, s.eye);
+    // Dark sunken brow + glowing undead eyes + snarling red mouth + blood drip
+    px(headX + 1, headY + 2, 3, 1, '#262b24');
+    px(headX + 6, headY + 2, 3, 1, '#262b24');
+    px(headX + 2, headY + 3, 2, 2, '#181c18');
+    px(headX + 6, headY + 3, 2, 2, '#181c18');
+    px(headX + 3, headY + 3, 1, 1, s.eye);
+    px(headX + 7, headY + 3, 1, 1, s.eye);
+    // Snarling open mouth + teeth + blood smear
+    px(headX + 3, headY + 6, 5, 2, '#3b1114');
+    px(headX + 4, headY + 6, 1, 1, '#e8e2d5');
+    px(headX + 6, headY + 6, 1, 1, '#e8e2d5');
+    px(headX + 5, headY + 7, 2, 2, blood);
   }
 
-  // Hair / Hat / Helmet
+  // Distinct Hair / Helmets / Caps / Hats
   if (s.mohawk) {
-    px(headX + 1, headY - 3, 4, 2, outline);
-    px(headX + 2, headY - 2, 2, 2, s.hair);
-    px(headX + 1, headY - 1, 1, 1, s.hair);
-    px(headX + 4, headY - 1, 1, 1, s.hair);
+    px(headX + 3, headY - 3, 4, 3, outline);
+    px(headX + 4, headY - 2, 2, 3, s.hair);
+  } else if (outfit === 'medic') {
+    // Long dark disheveled hair framing the lab-coat woman's face
+    px(headX - 2, headY - 1, 14, 3, outline);
+    px(headX - 1, headY, 12, 2, '#3d2c26');
+    px(headX - 1, headY + 2, 2, 6, '#3d2c26');
+    px(headX + 9, headY + 2, 2, 5, '#3d2c26');
   } else if (s.hat) {
     if (s.tallHat) {
-      // Chef toque
-      px(headX - 1, headY - 4, 8, 4, outline);
-      px(headX, headY - 3, 6, 3, s.hat);
-      px(headX, headY - 1, 6, 1, s.hatDark ?? s.hat);
+      px(headX - 1, headY - 4, 12, 5, outline);
+      px(headX, headY - 3, 10, 4, s.hat);
+      px(headX, headY, 10, 1, s.hatDark ?? s.hat);
+    } else if (outfit === 'firefighter') {
+      // Classic wide-brim red firefighter helmet with brass shield!
+      px(headX - 2, headY - 2, 14, 4, outline);
+      px(headX - 1, headY - 1, 12, 3, '#c7322a');
+      px(headX, headY - 1, 10, 1, '#e8584f');
+      px(headX + 4, headY - 1, 2, 2, '#ffd166');
+      px(headX - 2, headY + 1, 14, 1, '#7d1b16');
+    } else if (outfit === 'hazmat') {
+      px(headX - 1, headY - 2, 12, 3, outline);
+      px(headX, headY - 1, 10, 2, '#e8d638');
     } else {
-      // Helmet / peaked cap / beanie / hard hat
-      px(headX - 1, headY - 2, 8, 3, outline);
-      px(headX, headY - 1, 6, 2, s.hat);
-      px(headX, headY, 7, 1, s.hatDark ?? s.hat);
-      if (s.hatAccent) px(headX + 3, headY - 1, 2, 1, s.hatAccent);
+      // Peaked cap / construction hard hat / hiker beanie
+      px(headX - 1, headY - 2, 12, 4, outline);
+      px(headX, headY - 1, 10, 2, s.hat);
+      px(headX, headY + 1, 11, 1, s.hatDark ?? s.hat);
+      if (s.hatAccent) px(headX + 4, headY - 1, 2, 2, s.hatAccent);
     }
   } else {
-    px(headX, headY, 6, 1, s.hair);
+    px(headX - 1, headY - 1, 12, 2, outline);
+    px(headX, headY, 10, 2, s.hair);
   }
 
   return c;
@@ -1671,25 +1896,25 @@ export function getPixelBank(): PixelBank {
     };
   }
 
-  const buildSurvivorPair = (pal: Record<string, string>): SpritePair => ({
+  const buildSurvivorPair = (classId: SurvivorClassId, pal: Record<string, string>): SpritePair => ({
     frames: [
-      bakeMatrix(SURVIVOR_F1, pal, false),
-      bakeMatrix(SURVIVOR_F2, pal, false),
-      bakeMatrix(SURVIVOR_F3, pal, false),
-      bakeMatrix(SURVIVOR_F4, pal, false),
+      bakeTallSurvivorFrame(classId, pal, 0, false),
+      bakeTallSurvivorFrame(classId, pal, 1, false),
+      bakeTallSurvivorFrame(classId, pal, 2, false),
+      bakeTallSurvivorFrame(classId, pal, 3, false),
     ],
     flashFrames: [
-      bakeMatrix(SURVIVOR_F1, pal, true),
-      bakeMatrix(SURVIVOR_F2, pal, true),
-      bakeMatrix(SURVIVOR_F3, pal, true),
-      bakeMatrix(SURVIVOR_F4, pal, true),
+      bakeTallSurvivorFrame(classId, pal, 0, true),
+      bakeTallSurvivorFrame(classId, pal, 1, true),
+      bakeTallSurvivorFrame(classId, pal, 2, true),
+      bakeTallSurvivorFrame(classId, pal, 3, true),
     ],
   });
 
   const survivorByClass: Record<SurvivorClassId, SpritePair> = {
-    vanguard: buildSurvivorPair(CLASS_SURVIVOR_PALETTES.vanguard),
-    recon: buildSurvivorPair(CLASS_SURVIVOR_PALETTES.recon),
-    pyro: buildSurvivorPair(CLASS_SURVIVOR_PALETTES.pyro),
+    vanguard: buildSurvivorPair('vanguard', CLASS_SURVIVOR_PALETTES.vanguard),
+    recon: buildSurvivorPair('recon', CLASS_SURVIVOR_PALETTES.recon),
+    pyro: buildSurvivorPair('pyro', CLASS_SURVIVOR_PALETTES.pyro),
   };
   const survivor = survivorByClass.vanguard;
 
@@ -1703,6 +1928,12 @@ export function getPixelBank(): PixelBank {
   (Object.keys(EVOLVED_WEAPON_MATRICES) as WeaponId[]).forEach((id) => {
     const def = EVOLVED_WEAPON_MATRICES[id];
     evolvedWeapons[id] = { canvas: bakeMatrix(def.rows, def.pal), muzzleX: def.muzzleX };
+  });
+
+  const meleeWeapons = {} as Record<MeleeWeaponId, HTMLCanvasElement>;
+  (Object.keys(MELEE_ICON_MATRICES) as MeleeWeaponId[]).forEach((id) => {
+    const def = MELEE_ICON_MATRICES[id];
+    meleeWeapons[id] = bakeMatrix(def.rows, def.pal);
   });
 
   const pickups = {} as Record<PickupKind, HTMLCanvasElement>;
@@ -1834,6 +2065,7 @@ export function getPixelBank(): PixelBank {
     zombieOutfits,
     weapons,
     evolvedWeapons,
+    meleeWeapons,
     pickups,
     fountainWaterFrames: [buildFountainWaterFrame(0), buildFountainWaterFrame(1)],
     barrel: bakeMatrix(BARREL_ROWS, BARREL_PAL, false),
@@ -1992,6 +2224,16 @@ export function getRelicIconDataUrl(id: RelicId): string {
   const cached = iconCache.get(key);
   if (cached) return cached;
   const def = RELIC_ICON_MATRICES[id];
+  const url = bakeMatrix(def.rows, def.pal).toDataURL('image/png');
+  iconCache.set(key, url);
+  return url;
+}
+
+export function getMeleeIconDataUrl(id: MeleeWeaponId): string {
+  const key = `melee:${id}`;
+  const cached = iconCache.get(key);
+  if (cached) return cached;
+  const def = MELEE_ICON_MATRICES[id];
   const url = bakeMatrix(def.rows, def.pal).toDataURL('image/png');
   iconCache.set(key, url);
   return url;

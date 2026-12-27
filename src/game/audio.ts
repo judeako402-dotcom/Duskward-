@@ -1,5 +1,5 @@
 import { loadAudioSettings, saveAudioSettings, saveMuted } from './storage';
-import type { AudioSettings, EnemyKind, MapId, SurvivorClassId, WeaponId } from './types';
+import type { AudioSettings, EnemyKind, MapId, MeleeWeaponId, SurvivorClassId, WeaponId } from './types';
 
 class GameAudio {
   private ctx: AudioContext | null = null;
@@ -19,6 +19,9 @@ class GameAudio {
   private lastKillTime = 0;
   private lastGroanTime = 0;
   private lastMaterialTime = 0;
+  private musicStep = 0;
+  private musicTimer = 0;
+  private lastAlarmTime = 0;
 
   isMuted(): boolean {
     return this.settings.muted;
@@ -623,10 +626,23 @@ class GameAudio {
     this.tone('sawtooth', 72, 34, 1.15, 0.16);
   }
 
-  playShove(): void {
+  playShove(meleeId: MeleeWeaponId = 'knife'): void {
     if (!this.ready()) return;
-    this.burstNoise(0.11, 1400, 'bandpass', 0.42, 0.85);
-    this.tone('triangle', 240, 75, 0.12, 0.32);
+    if (meleeId === 'chainsaw') {
+      this.tone('sawtooth', 92, 168, 0.22, 0.34);
+      this.tone('square', 142, 72, 0.28, 0.22, 0.06);
+      this.burstNoise(0.28, 1280, 'bandpass', 0.44, 1.3);
+    } else if (meleeId === 'fire_axe') {
+      this.burstNoise(0.16, 760, 'lowpass', 0.54);
+      this.tone('sawtooth', 175, 48, 0.19, 0.4);
+      this.tone('triangle', 320, 90, 0.08, 0.22);
+    } else if (meleeId === 'machete') {
+      this.burstNoise(0.12, 1950, 'bandpass', 0.46, 1.1);
+      this.tone('triangle', 460, 110, 0.11, 0.28);
+    } else {
+      this.burstNoise(0.11, 1400, 'bandpass', 0.42, 0.85);
+      this.tone('triangle', 240, 75, 0.12, 0.32);
+    }
   }
 
   playShieldClank(): void {
@@ -640,6 +656,145 @@ class GameAudio {
     this.tone('triangle', 440, 440, 0.12, 0.22, 0);
     this.tone('triangle', 554, 554, 0.12, 0.22, 0.09);
     this.tone('triangle', 659, 659, 0.24, 0.24, 0.18);
+  }
+
+  playCritHit(): void {
+    if (!this.ready()) return;
+    this.tone('square', 980, 1480, 0.06, 0.16);
+    this.tone('triangle', 540, 210, 0.09, 0.24, 0.01);
+    this.burstNoise(0.05, 3100, 'highpass', 0.22);
+  }
+
+  playWallSplat(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.14, 480, 'lowpass', 0.42);
+    this.tone('sine', 135, 38, 0.14, 0.36);
+  }
+
+  playCarAlarm(): void {
+    if (!this.ready() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastAlarmTime < 0.35) return;
+    this.lastAlarmTime = now;
+    this.tone('sawtooth', 620, 620, 0.16, 0.13);
+    this.tone('sawtooth', 840, 840, 0.16, 0.12, 0.17);
+  }
+
+  playZap(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.09, 2900, 'bandpass', 0.22, 2.2);
+    this.tone('sawtooth', 880, 240, 0.07, 0.12);
+  }
+
+  playFlareToss(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.18, 2200, 'bandpass', 0.28, 1.4);
+    this.tone('triangle', 340, 690, 0.12, 0.2);
+  }
+
+  playHoldoutComplete(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 392, 392, 0.14, 0.24, 0);
+    this.tone('triangle', 494, 494, 0.14, 0.24, 0.09);
+    this.tone('triangle', 587, 587, 0.16, 0.25, 0.18);
+    this.tone('triangle', 784, 784, 0.32, 0.28, 0.28);
+  }
+
+  playSquadOrder(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 680, 880, 0.07, 0.18);
+    this.tone('triangle', 880, 1020, 0.07, 0.15, 0.06);
+  }
+
+  playReroll(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.1, 1300, 'bandpass', 0.24, 0.9);
+    this.tone('triangle', 260, 420, 0.08, 0.16);
+    this.tone('triangle', 360, 540, 0.08, 0.16, 0.06);
+  }
+
+  playBanish(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.16, 920, 'lowpass', 0.32);
+    this.tone('sawtooth', 240, 86, 0.18, 0.22);
+  }
+
+  // Wave-adaptive procedural synth combat pulse (respects Ambience slider & Mute)
+  updateCombatMusic(dt: number, active: boolean, wave: number, bossActive: boolean, bloodMoon: boolean): void {
+    if (!active || this.settings.muted || this.settings.ambienceVolume <= 0.02 || !this.ctx || !this.masterGain || this.ctx.state !== 'running') {
+      return;
+    }
+    const intensity = Math.min(1, (wave - 1) / 8 + (bossActive ? 0.35 : 0) + (bloodMoon ? 0.25 : 0));
+    const bpm = bossActive || bloodMoon ? 128 : 96 + Math.min(26, (wave - 1) * 3.5);
+    const stepDur = 60 / bpm / 2; // eighth notes
+    this.musicTimer -= dt;
+    if (this.musicTimer > 0) return;
+    this.musicTimer = stepDur;
+
+    const vol = this.settings.ambienceVolume * 0.11;
+    const t = this.ctx.currentTime;
+    const step = this.musicStep % 16;
+    this.musicStep += 1;
+
+    // Dark minor bassline (D minor / Blood Moon chromatic)
+    const bassSeq = bloodMoon
+      ? [73.42, 73.42, 77.78, 73.42, 87.31, 87.31, 82.41, 73.42]
+      : [73.42, 73.42, 87.31, 73.42, 98.0, 98.0, 87.31, 82.41];
+    const bassFreq = bassSeq[Math.floor(step / 2) % bassSeq.length];
+    if (step % 2 === 0) {
+      const osc = this.ctx.createOscillator();
+      osc.type = bossActive ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(bassFreq, t);
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(bossActive || bloodMoon ? 380 : 230 + intensity * 120, t);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol * (bossActive ? 0.95 : 0.72), t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + stepDur * 1.65);
+      osc.connect(filt);
+      filt.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + stepDur * 1.7);
+    }
+
+    // Soft kick pulse on quarters once combat heats up
+    if (step % 4 === 0 && (intensity > 0.12 || bossActive)) {
+      const kick = this.ctx.createOscillator();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(118, t);
+      kick.frequency.exponentialRampToValueAtTime(38, t + 0.11);
+      const kGain = this.ctx.createGain();
+      kGain.gain.setValueAtTime(vol * (bossActive ? 0.9 : 0.55), t);
+      kGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      kick.connect(kGain);
+      kGain.connect(this.masterGain);
+      kick.start(t);
+      kick.stop(t + 0.14);
+    }
+
+    // Driving dark arpeggio lead during Boss, Blood Moon, or Wave 4+
+    if ((bossActive || bloodMoon || wave >= 4) && step % 2 === 1) {
+      const arpNotes = bossActive
+        ? [293.66, 349.23, 440, 415.3, 349.23, 293.66, 261.63, 329.63]
+        : [293.66, 349.23, 392, 349.23, 329.63, 293.66, 261.63, 293.66];
+      const lead = this.ctx.createOscillator();
+      lead.type = 'square';
+      lead.frequency.setValueAtTime(arpNotes[Math.floor(step / 2) % arpNotes.length], t);
+      const lFilt = this.ctx.createBiquadFilter();
+      lFilt.type = 'lowpass';
+      lFilt.frequency.setValueAtTime(bossActive ? 980 : 620, t);
+      const lGain = this.ctx.createGain();
+      lGain.gain.setValueAtTime(0.0001, t);
+      lGain.gain.linearRampToValueAtTime(vol * (bossActive || bloodMoon ? 0.28 : 0.16), t + 0.008);
+      lGain.gain.exponentialRampToValueAtTime(0.0001, t + stepDur * 0.95);
+      lead.connect(lFilt);
+      lFilt.connect(lGain);
+      lGain.connect(this.masterGain);
+      lead.start(t);
+      lead.stop(t + stepDur);
+    }
   }
 
   // Keep reference to prevent GC warnings

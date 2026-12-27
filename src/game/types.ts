@@ -15,6 +15,25 @@ export type WeaponId =
   | 'crossbow'
   | 'tesla';
 
+export type MeleeWeaponId = 'knife' | 'machete' | 'fire_axe' | 'chainsaw';
+
+export interface MeleeWeaponDef {
+  id: MeleeWeaponId;
+  tier: number;
+  name: string;
+  shortDesc: string;
+  statLabel: string;
+  damage: number;
+  reach: number;
+  halfCone: number;
+  cooldown: number;
+  knockback: number;
+  stun: number;
+  bleedTime: number;
+  slashColor: string;
+  accent: string;
+}
+
 export type PerkId =
   | 'damage'
   | 'firerate'
@@ -130,8 +149,8 @@ export interface WeaponSlotHud {
 
 export interface UpgradeChoice {
   uid: string;
-  kind: 'weapon' | 'perk' | 'evolution' | 'relic';
-  id: WeaponId | PerkId | RelicId;
+  kind: 'weapon' | 'perk' | 'evolution' | 'relic' | 'melee';
+  id: WeaponId | PerkId | RelicId | MeleeWeaponId;
   title: string;
   subtitle: string;
   description: string;
@@ -196,6 +215,29 @@ export interface TouchSettings {
 }
 
 export type WeatherKind = 'clear' | 'rain' | 'wind' | 'storm' | 'acid' | 'fog';
+
+export type SquadStance = 'follow' | 'hold' | 'hunt';
+
+export interface WorldMapChunkInfo {
+  cx: number;
+  cy: number;
+  biome: MapId;
+}
+
+export interface WorldMapMarker {
+  kind: 'boss' | 'stash' | 'survivor' | 'holdout' | 'alarm_car' | 'companion';
+  x: number;
+  y: number;
+  label?: string;
+}
+
+export interface WorldMapSnapshot {
+  playerX: number;
+  playerY: number;
+  playerAngle: number;
+  chunks: WorldMapChunkInfo[];
+  markers: WorldMapMarker[];
+}
 
 export interface AudioSettings {
   sfxVolume: number; // 0..1
@@ -287,9 +329,22 @@ export interface HudSnapshot {
   inShelter: boolean;
   shoveReady: boolean;
   shoveCooldownRatio: number;
+  meleeId: MeleeWeaponId;
+  meleeName: string;
+  meleeTier: number;
   relics: RelicId[];
   companionsCount: number;
   survivorsRescued: number;
+  flares: number;
+  maxFlares: number;
+  squadStance: SquadStance;
+  rerollsLeft: number;
+  banishesLeft: number;
+  worldMapOpen: boolean;
+  worldMap: WorldMapSnapshot | null;
+  playerHitFlash: number;
+  holdoutProgress: number | null;
+  holdoutLabel: string | null;
 }
 
 export interface RectObstacle {

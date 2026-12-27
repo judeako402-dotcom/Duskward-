@@ -630,7 +630,7 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
           : biome === 'rooftop'
             ? ['tires', 'box', 'sawhorse', 'cone', 'debris']
             : ['bush', 'trashbag', 'cone', 'box', 'sawhorse', 'tires', 'debris'];
-    const clutterCount = 3 + Math.floor(rand() * 3);
+    const clutterCount = 5 + Math.floor(rand() * 4);
     for (let ci = 0; ci < clutterCount; ci++) {
       const ck = clutterPool[Math.floor(rand() * clutterPool.length)];
       const cw = ck === 'bush' ? 42 : ck === 'sawhorse' ? 28 : ck === 'tires' ? 20 : 18;
@@ -1015,7 +1015,7 @@ function drawChunkBordersAndBridges(
     subway: { txt: 'SUBWAY', color: '#c8b16a' },
     rooftop: { txt: 'ROOFTOP', color: '#c97c52' },
   };
-  ctx.font = '700 12px "Barlow Condensed", "Silkscreen", sans-serif';
+  ctx.font = '700 10px "Silkscreen", "Barlow Condensed", sans-serif';
   ctx.textAlign = 'center';
   const sign = (txt: string, x: number, y: number, color: string) => {
     ctx.fillStyle = 'rgba(10, 12, 16, 0.85)';
@@ -1064,11 +1064,11 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
     e: getChunkBiome(worldSeed, chunk.cx + 1, chunk.cy),
   };
 
-  // Base terrain tile baking
+  // Brightened Dusk-Lit Biome Ground Palettes (eliminates pitch-black empty grids!)
   if (chunk.biome === 'square') {
-    ctx.fillStyle = '#181c22';
+    ctx.fillStyle = '#3d424a';
     ctx.fillRect(0, 0, CHUNK_W, CHUNK_H);
-    const cobbles = ['#282d36', '#2c323d', '#313742', '#252931', '#2e343e'];
+    const cobbles = ['#5c6169', '#646a73', '#6b717a', '#555b63', '#61666f'];
     const tw = 24;
     const th = 16;
     for (let row = 0; row < Math.ceil(CHUNK_H / th); row++) {
@@ -1080,92 +1080,107 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
         const cy = y + th / 2;
         const distC = Math.hypot(cx - CHUNK_W / 2, cy - CHUNK_H / 2);
         let fill = cobbles[Math.floor(rand() * cobbles.length)];
-        if (chunk.hasFountain && distC > 84 && distC < 130) {
-          fill = (row + col) % 2 === 0 ? '#3a404d' : '#313641';
-        } else if (Math.abs(cx - CHUNK_W / 2) < 58 || Math.abs(cy - CHUNK_H / 2) < 58) {
-          if (rand() < 0.72) fill = '#343a47';
+        if (chunk.hasFountain && distC > 84 && distC < 134) {
+          fill = (row + col) % 2 === 0 ? '#7c786e' : '#6b675e';
+        } else if (Math.abs(cx - CHUNK_W / 2) < 64 || Math.abs(cy - CHUNK_H / 2) < 64) {
+          if (rand() < 0.78) fill = '#736f66';
         }
         ctx.fillStyle = fill;
         ctx.fillRect(x + 1, y + 1, tw - 2, th - 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x + 1, y + 1, tw - 2, 2);
       }
     }
-    drawChunkBordersAndBridges(ctx, chunk, rand, '#353a42', '#495059', '#202429', '#495c41', '#c89643', neighborBiomes);
+    drawChunkBordersAndBridges(ctx, chunk, rand, '#4b515a', '#646c75', '#2a2f36', '#5e784f', '#d9a441', neighborBiomes);
   } else if (chunk.biome === 'cemetery') {
-    const grass = ['#223028', '#27382e', '#1b2620', '#2d4135'];
+    const grass = ['#44614b', '#4d6e55', '#3c5442', '#56785e'];
     for (let y = 0; y < CHUNK_H; y += 16) {
       for (let x = 0; x < CHUNK_W; x += 16) {
         ctx.fillStyle = grass[Math.floor(rand() * grass.length)];
         ctx.fillRect(x, y, 16, 16);
-        if (rand() < 0.24) {
-          ctx.fillStyle = '#385242';
+        if (rand() < 0.3) {
+          ctx.fillStyle = '#688f6c';
           ctx.fillRect(x + 4, y + 6, 2, 4);
-          ctx.fillRect(x + 7, y + 5, 2, 5);
+          ctx.fillRect(x + 8, y + 5, 2, 5);
         }
       }
     }
-    const stone = ['#3a4044', '#41484c', '#31373a'];
+    const stone = ['#747d82', '#808a8f', '#646c70'];
     for (let x = CHUNK_WALL_T; x < CHUNK_W - CHUNK_WALL_T; x += 24) {
-      for (let y = CHUNK_H / 2 - 42; y < CHUNK_H / 2 + 42; y += 24) {
+      for (let y = CHUNK_H / 2 - 44; y < CHUNK_H / 2 + 44; y += 24) {
         ctx.fillStyle = stone[Math.floor(rand() * stone.length)];
         ctx.fillRect(x + 1, y + 1, 22, 22);
       }
     }
     for (let y = CHUNK_WALL_T; y < CHUNK_H - CHUNK_WALL_T; y += 24) {
-      for (let x = CHUNK_W / 2 - 42; x < CHUNK_W / 2 + 42; x += 24) {
+      for (let x = CHUNK_W / 2 - 44; x < CHUNK_W / 2 + 44; x += 24) {
         ctx.fillStyle = stone[Math.floor(rand() * stone.length)];
         ctx.fillRect(x + 1, y + 1, 22, 22);
       }
     }
-    drawChunkBordersAndBridges(ctx, chunk, rand, '#31373b', '#434b50', '#1e2226', '#3c5746', '#6da89f', neighborBiomes);
+    drawChunkBordersAndBridges(ctx, chunk, rand, '#454e52', '#5d686e', '#262b2e', '#4d7357', '#78bfb5', neighborBiomes);
   } else if (chunk.biome === 'subway') {
-    const tiles = ['#2c313b', '#313641', '#282d36'];
+    const tiles = ['#616873', '#6b727d', '#575e69'];
     for (let y = 0; y < CHUNK_H; y += 24) {
       for (let x = 0; x < CHUNK_W; x += 24) {
         ctx.fillStyle = tiles[Math.floor(rand() * tiles.length)];
         ctx.fillRect(x + 1, y + 1, 22, 22);
+        if ((x / 24 + y / 24) % 4 === 0) {
+          ctx.fillStyle = 'rgba(255,255,255,0.05)';
+          ctx.fillRect(x + 2, y + 2, 20, 4);
+        }
       }
     }
     const trackTop = CHUNK_H / 2 - 76;
     const trackH = 152;
-    ctx.fillStyle = '#14161a';
+    ctx.fillStyle = '#25282e';
     ctx.fillRect(0, trackTop, CHUNK_W, trackH);
-    ctx.fillStyle = '#382b24';
+    ctx.fillStyle = '#5c4536';
     for (let x = 8; x < CHUNK_W; x += 22) {
       ctx.fillRect(x, trackTop + 14, 10, 44);
       ctx.fillRect(x, trackTop + trackH - 58, 10, 44);
     }
-    ctx.fillStyle = '#687180';
+    ctx.fillStyle = '#9aa5b5';
     ctx.fillRect(0, trackTop + 22, CHUNK_W, 4);
     ctx.fillRect(0, trackTop + 46, CHUNK_W, 4);
     ctx.fillRect(0, trackTop + trackH - 50, CHUNK_W, 4);
     ctx.fillRect(0, trackTop + trackH - 26, CHUNK_W, 4);
-    ctx.fillStyle = '#bf8e2d';
+    ctx.fillStyle = '#dfa83c';
     ctx.fillRect(0, trackTop - 12, CHUNK_W, 10);
     ctx.fillRect(0, trackTop + trackH + 2, CHUNK_W, 10);
-    ctx.fillStyle = '#7c5918';
+    ctx.fillStyle = '#946819';
     for (let x = 0; x < CHUNK_W; x += 12) {
       ctx.fillRect(x, trackTop - 10, 4, 6);
       ctx.fillRect(x, trackTop + trackH + 4, 4, 6);
     }
-    drawChunkBordersAndBridges(ctx, chunk, rand, '#323842', '#474f5c', '#1c2026', null, '#d4b357', neighborBiomes);
+    drawChunkBordersAndBridges(ctx, chunk, rand, '#454d59', '#616c7d', '#242930', null, '#e3be5b', neighborBiomes);
   } else {
-    const tar = ['#27282e', '#2b2d34', '#232429'];
+    // Rooftop: bright weathered concrete slabs + tan walkways + crisp painted safety markings!
+    ctx.fillStyle = '#40444d';
+    ctx.fillRect(0, 0, CHUNK_W, CHUNK_H);
+    const slabs = ['#5f646e', '#696e78', '#575c66', '#646973'];
     for (let y = 0; y < CHUNK_H; y += 32) {
       for (let x = 0; x < CHUNK_W; x += 32) {
-        ctx.fillStyle = tar[Math.floor(rand() * tar.length)];
+        ctx.fillStyle = slabs[Math.floor(rand() * slabs.length)];
         ctx.fillRect(x + 1, y + 1, 30, 30);
-        if (rand() < 0.2) {
-          ctx.fillStyle = '#1b1c21';
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x + 1, y + 1, 30, 2);
+        if (rand() < 0.24) {
+          ctx.fillStyle = '#484d57';
           ctx.fillRect(x + 6, y + 10, 14, 2);
         }
       }
     }
-    ctx.fillStyle = 'rgba(200, 150, 67, 0.2)';
-    for (let x = 110; x < CHUNK_W - 110; x += 56) {
-      ctx.fillRect(x, 106, 30, 4);
-      ctx.fillRect(x, CHUNK_H - 110, 30, 4);
+    // Painted crossing lane & hazard strips across rooftop yard
+    ctx.fillStyle = 'rgba(130, 122, 108, 0.55)';
+    ctx.fillRect(CHUNK_W / 2 - 48, CHUNK_WALL_T, 96, CHUNK_H - CHUNK_WALL_T * 2);
+    ctx.fillRect(CHUNK_WALL_T, CHUNK_H / 2 - 44, CHUNK_W - CHUNK_WALL_T * 2, 88);
+    ctx.fillStyle = 'rgba(224, 178, 92, 0.55)';
+    for (let x = 100; x < CHUNK_W - 100; x += 52) {
+      ctx.fillRect(x, 104, 28, 4);
+      ctx.fillRect(x, CHUNK_H - 108, 28, 4);
     }
-    drawChunkBordersAndBridges(ctx, chunk, rand, '#403e42', '#575459', '#242326', null, '#c97c52', neighborBiomes);
+    drawChunkBordersAndBridges(ctx, chunk, rand, '#545156', '#706c73', '#2e2c30', null, '#d98c5f', neighborBiomes);
   }
 
   // Subtle shaded cover floor zones (awning / tunnel overhangs so players spot Acid Rain shelter instantly!)

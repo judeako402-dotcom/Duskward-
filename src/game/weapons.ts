@@ -1,4 +1,13 @@
-import type { PerkId, RelicDef, RelicId, UpgradeChoice, WeaponDef, WeaponId } from './types';
+import type {
+  MeleeWeaponDef,
+  MeleeWeaponId,
+  PerkId,
+  RelicDef,
+  RelicId,
+  UpgradeChoice,
+  WeaponDef,
+  WeaponId,
+} from './types';
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: {
@@ -497,6 +506,75 @@ const WEAPON_ORDER: WeaponId[] = [
   'pistol',
 ];
 
+export const MELEE_WEAPONS: Record<MeleeWeaponId, MeleeWeaponDef> = {
+  knife: {
+    id: 'knife',
+    tier: 1,
+    name: 'Combat Knife',
+    shortDesc: 'Crisp close-quarters shove and slash that cracks shields.',
+    statLabel: '38 dmg · Fast shove',
+    damage: 38,
+    reach: 80,
+    halfCone: 1.04,
+    cooldown: 0.68,
+    knockback: 420,
+    stun: 0.65,
+    bleedTime: 0,
+    slashColor: '#e6e1d3',
+    accent: '#c8c3b5',
+  },
+  machete: {
+    id: 'machete',
+    tier: 2,
+    name: 'Jungle Machete',
+    shortDesc: 'Wide sweeping steel cleave that shreds packs and inflicts bleed.',
+    statLabel: '74 dmg · Wide cleave · Bleed',
+    damage: 74,
+    reach: 98,
+    halfCone: 1.24,
+    cooldown: 0.62,
+    knockback: 480,
+    stun: 0.85,
+    bleedTime: 2.2,
+    slashColor: '#f0b6a8',
+    accent: '#d97b5c',
+  },
+  fire_axe: {
+    id: 'fire_axe',
+    tier: 3,
+    name: 'Fire Axe',
+    shortDesc: 'Heavy crimson axe chop with huge knockback and armor crush.',
+    statLabel: '124 dmg · Shield shatter · Stun',
+    damage: 124,
+    reach: 112,
+    halfCone: 1.38,
+    cooldown: 0.72,
+    knockback: 590,
+    stun: 1.25,
+    bleedTime: 3.0,
+    slashColor: '#ff7b61',
+    accent: '#e04f3e',
+  },
+  chainsaw: {
+    id: 'chainsaw',
+    tier: 4,
+    name: 'Ripper Chainsaw',
+    shortDesc: 'Roaring twin-tooth saw sweep that tears limbs and chews crowds.',
+    statLabel: '185 dmg · Limb shred · Saw rev',
+    damage: 185,
+    reach: 124,
+    halfCone: 1.52,
+    cooldown: 0.56,
+    knockback: 650,
+    stun: 1.4,
+    bleedTime: 4.0,
+    slashColor: '#ffd166',
+    accent: '#f5b841',
+  },
+};
+
+export const MELEE_ORDER: MeleeWeaponId[] = ['knife', 'machete', 'fire_axe', 'chainsaw'];
+
 export function generateUpgradeChoices(
   waveCleared: number,
   currentWeapon: WeaponId,
@@ -505,10 +583,13 @@ export function generateUpgradeChoices(
   hp: number,
   maxHp: number,
   ownedWeapons: Array<{ id: WeaponId; evolved: boolean }> = [],
-  ownedRelics: RelicId[] = []
+  ownedRelics: RelicId[] = [],
+  currentMelee: MeleeWeaponId = 'knife',
+  banishedKeys: string[] = []
 ): UpgradeChoice[] {
   const pool: Array<{ choice: UpgradeChoice; weight: number }> = [];
   const evolutionsReady: UpgradeChoice[] = [];
+  const banishedSet = new Set(banishedKeys);
 
   for (const owned of ownedWeapons) {
     if (owned.evolved) continue;
@@ -645,12 +726,42 @@ export function generateUpgradeChoices(
     }
   }
 
+  // Offer next chained melee weapon upgrade (Knife -> Machete -> Fire Axe -> Chainsaw)
+  const meleeIdx = MELEE_ORDER.indexOf(currentMelee);
+  if (meleeIdx !== -1 && meleeIdx < MELEE_ORDER.length - 1) {
+    const nextMeleeId = MELEE_ORDER[meleeIdx + 1];
+    const mDef = MELEE_WEAPONS[nextMeleeId];
+    const minWaveForMelee = nextMeleeId === 'machete' ? 1 : nextMeleeId === 'fire_axe' ? 2 : 4;
+    if (waveCleared >= minWaveForMelee) {
+      pool.push({
+        weight: waveCleared >= minWaveForMelee + 1 ? 11.5 : 8.5,
+        choice: {
+          uid: `melee-${nextMeleeId}`,
+          kind: 'melee',
+          id: nextMeleeId,
+          title: mDef.name,
+          subtitle: `Melee Chain · Tier ${mDef.tier}`,
+          description: mDef.shortDesc,
+          statDelta: mDef.statLabel,
+          accent: mDef.accent,
+          synergyHint: `UPGRADES [T] FROM ${MELEE_WEAPONS[currentMelee].name.toUpperCase()}`,
+        },
+      });
+    }
+  }
+
   // Weighted sampling without replacement, preferring at least 1 weapon option
+  const filteredPool = pool.filter((item) => !banishedSet.has(`${item.choice.kind}:${item.choice.id}`));
+  const filteredEvos = evolutionsReady.filter((c) => !banishedSet.has(`${c.kind}:${c.id}`));
   const picked: UpgradeChoice[] = [];
   const usedIds = new Set<string>();
 
   const pickOne = (items: Array<{ choice: UpgradeChoice; weight: number }>) => {
-    const eligible = items.filter((item) => !usedIds.has(`${item.choice.kind}:${item.choice.id}`));
+    const eligible = items.filter(
+      (item) =>
+        !usedIds.has(`${item.choice.kind}:${item.choice.id}`) &&
+        !banishedSet.has(`${item.choice.kind}:${item.choice.id}`)
+    );
     if (eligible.length === 0) return null;
     const total = eligible.reduce((sum, item) => sum + item.weight, 0);
     let r = Math.random() * total;
@@ -662,8 +773,8 @@ export function generateUpgradeChoices(
   };
 
   // Always guarantee an eligible weapon evolution synergy card in slot 1!
-  if (evolutionsReady.length > 0) {
-    const evoPick = evolutionsReady[Math.floor(Math.random() * evolutionsReady.length)];
+  if (filteredEvos.length > 0) {
+    const evoPick = filteredEvos[Math.floor(Math.random() * filteredEvos.length)];
     picked.push(evoPick);
     usedIds.add(`weapon:${evoPick.id}`);
     usedIds.add(`evolution:${evoPick.id}`);
@@ -671,7 +782,7 @@ export function generateUpgradeChoices(
 
   // First remaining slot guarantees a weapon choice when available
   if (!picked.some((c) => c.kind === 'weapon' || c.kind === 'evolution')) {
-    const weaponItems = pool.filter((item) => item.choice.kind === 'weapon');
+    const weaponItems = filteredPool.filter((item) => item.choice.kind === 'weapon');
     const firstWeapon = pickOne(weaponItems);
     if (firstWeapon) {
       picked.push(firstWeapon);
@@ -683,8 +794,8 @@ export function generateUpgradeChoices(
     // Cap weapon cards at 2 so perks are always represented
     const weaponCount = picked.filter((c) => c.kind === 'weapon').length;
     const candidates =
-      weaponCount >= 2 ? pool.filter((item) => item.choice.kind === 'perk') : pool;
-    const next = pickOne(candidates) ?? pickOne(pool);
+      weaponCount >= 2 ? filteredPool.filter((item) => item.choice.kind === 'perk') : filteredPool;
+    const next = pickOne(candidates) ?? pickOne(filteredPool) ?? pickOne(pool);
     if (!next) break;
     picked.push(next);
     usedIds.add(`${next.kind}:${next.id}`);
