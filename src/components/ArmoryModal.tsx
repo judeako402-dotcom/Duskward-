@@ -22,19 +22,21 @@ export function ArmoryModal({
   const shardIcon = getPickupIconDataUrl('shard');
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0f17]/82 px-4 py-6">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0f10]/84 px-4 py-6 backdrop-blur-[2px]">
       <div className="pixel-panel flex max-h-[90vh] w-full max-w-3xl flex-col px-6 py-6">
-        <div className="mb-5 flex items-center justify-between gap-4 border-b border-[#343c54] pb-4">
+        <div className="mb-5 flex items-center justify-between gap-4 border-b border-[#3b4240] pb-4">
           <div>
-            <h2 className="font-pixel text-lg font-bold text-[#eef0f6]">Armory</h2>
-            <p className="text-xs text-[#9aa3ba]">
-              Permanent upgrades saved in this browser · {profile.totalKills.toLocaleString()} total KO · Best Wave {profile.bestWave}
+            <h2 className="font-pixel text-2xl font-extrabold tracking-wider text-[#ddd9cc] uppercase">
+              Armory
+            </h2>
+            <p className="font-num text-[11px] text-[#9e998b]">
+              Saved locally · {profile.totalKills.toLocaleString()} KO · Best Wave {profile.bestWave}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 border border-[#594b2d] bg-[#1e1b14] px-3 py-1.5">
+            <div className="ink-well flex items-center gap-2 border-[#6e5628] px-3 py-1.5">
               <img src={shardIcon} alt="Dusk Shards" className="pixelated h-4 w-4" />
-              <span className="font-pixel text-xs font-bold text-[#ffd166] tabular-nums">
+              <span className="font-num text-xs font-bold text-[#e0b25c] tabular-nums">
                 {profile.shards.toLocaleString()}
               </span>
             </div>
@@ -44,7 +46,7 @@ export function ArmoryModal({
               aria-label="Close armory"
               className="pixel-btn-secondary flex h-9 w-9 cursor-pointer items-center justify-center"
             >
-              <X className="h-4 w-4 text-[#eef0f6]" />
+              <X className="h-4 w-4 text-[#ddd9cc]" />
             </button>
           </div>
         </div>
@@ -52,7 +54,9 @@ export function ArmoryModal({
         <div className="flex-1 space-y-6 overflow-y-auto pr-1">
           {/* Survivor Classes */}
           <section>
-            <h3 className="font-pixel mb-3 text-xs font-bold text-[#c5cce0]">Survivor Class</h3>
+            <h3 className="font-pixel mb-3 text-sm font-bold tracking-wider text-[#c8c3b5] uppercase">
+              Survivor Class
+            </h3>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {SURVIVOR_CLASSES.map((cls) => {
                 const active = (profile.selectedClass ?? 'vanguard') === cls.id;
@@ -65,17 +69,17 @@ export function ArmoryModal({
                       gameAudio.playWeaponSwap();
                       onSelectClass(cls.id);
                     }}
-                    className={`flex cursor-pointer flex-col gap-2 border-2 p-3 text-left transition-colors ${
+                    className={`flex cursor-pointer flex-col gap-2 rounded-[3px] border p-3 text-left transition-colors ${
                       active
-                        ? 'bg-[#202430]'
-                        : 'border-[#3a435e] bg-[#171c2b] hover:border-[#6a7699]'
+                        ? 'bg-[#2a2c27]'
+                        : 'border-[#3d4442] bg-[#181b1d] hover:border-[#6a706d]'
                     }`}
                     style={active ? { borderColor: cls.accent } : undefined}
                   >
                     <div className="flex items-center gap-2.5">
                       <div
-                        className="flex h-10 w-10 shrink-0 items-center justify-center border bg-[#111521]"
-                        style={{ borderColor: active ? cls.accent : '#30374c' }}
+                        className="ink-well flex h-10 w-10 shrink-0 items-center justify-center"
+                        style={{ borderColor: active ? cls.accent : '#353b3a' }}
                       >
                         <img
                           src={getClassIconDataUrl(cls.id)}
@@ -84,14 +88,14 @@ export function ArmoryModal({
                         />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-pixel text-xs font-bold" style={{ color: cls.accent }}>
+                        <div className="font-pixel text-base font-bold tracking-wide uppercase" style={{ color: cls.accent }}>
                           {cls.name}
                         </div>
-                        <div className="text-[10px] font-medium text-[#c5cce0]">{cls.passive}</div>
+                        <div className="text-[10px] font-medium text-[#b9b4a6]">{cls.passive}</div>
                       </div>
                     </div>
-                    <div className="border-t border-[#2c3347] pt-1.5 text-[11px] leading-snug text-[#9aa3ba]">
-                      <span className="font-semibold text-[#eef0f6]">Ult (E): {cls.ultName}</span> — {cls.ultDesc}
+                    <div className="border-t border-[#343a38] pt-1.5 text-[11px] leading-snug text-[#9e998b]">
+                      <span className="font-semibold text-[#ddd9cc]">Ult [E]: {cls.ultName}</span> — {cls.ultDesc}
                     </div>
                   </button>
                 );
@@ -101,8 +105,10 @@ export function ArmoryModal({
 
           {/* Starter Weapons */}
           <section>
-            <h3 className="font-pixel mb-3 text-xs font-bold text-[#c5cce0]">Starting Weapon</h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <h3 className="font-pixel mb-3 text-sm font-bold tracking-wider text-[#c8c3b5] uppercase">
+              Starting Weapon
+            </h3>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {STARTER_WEAPONS.map((w) => {
                 const unlocked = profile.unlockedWeapons.includes(w.id);
                 const equipped = profile.selectedStarter === w.id;
@@ -117,17 +123,17 @@ export function ArmoryModal({
                       gameAudio.playArmoryBuy();
                       onSelectOrUnlockWeapon(w.id);
                     }}
-                    className={`flex items-center gap-3.5 border-2 p-3 text-left transition-colors ${
+                    className={`flex items-center gap-3 rounded-[3px] border p-3 text-left transition-colors ${
                       equipped
-                        ? 'border-[#f5a623] bg-[#26221b]'
+                        ? 'border-[#c89643] bg-[#2a251b]'
                         : unlocked
-                          ? 'cursor-pointer border-[#3f4863] bg-[#191e2e] hover:border-[#6f7b9e]'
+                          ? 'cursor-pointer border-[#3d4442] bg-[#181b1d] hover:border-[#6a706d]'
                           : canAfford
-                            ? 'cursor-pointer border-[#4b5675] bg-[#191e2e] hover:border-[#ffd166]'
-                            : 'cursor-not-allowed border-[#2c3245] bg-[#141724] opacity-60'
+                            ? 'cursor-pointer border-[#4f5654] bg-[#181b1d] hover:border-[#e0b25c]'
+                            : 'cursor-not-allowed border-[#2c3130] bg-[#141718] opacity-55'
                     }`}
                   >
-                    <div className="flex h-12 w-14 shrink-0 items-center justify-center border border-[#30374c] bg-[#121521]">
+                    <div className="ink-well flex h-12 w-14 shrink-0 items-center justify-center">
                       <img
                         src={getUpgradeIconDataUrl('weapon', w.id)}
                         alt={w.name}
@@ -136,12 +142,15 @@ export function ArmoryModal({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-[#eef0f6]">{w.name}</span>
-                        <span className="font-pixel text-[10px] font-bold whitespace-nowrap" style={{ color: equipped ? '#ffd166' : unlocked ? '#8ee3be' : '#f5a623' }}>
+                        <span className="truncate text-sm font-semibold text-[#ddd9cc]">{w.name}</span>
+                        <span
+                          className="font-num text-[10px] font-bold uppercase whitespace-nowrap"
+                          style={{ color: equipped ? '#e0b25c' : unlocked ? '#6eb0a8' : '#c89643' }}
+                        >
                           {equipped ? 'Equipped' : unlocked ? 'Equip' : `${w.cost} Shards`}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-[#9aa3ba]">{w.summary}</p>
+                      <p className="mt-0.5 text-xs text-[#9e998b]">{w.summary}</p>
                     </div>
                   </button>
                 );
@@ -151,8 +160,10 @@ export function ArmoryModal({
 
           {/* Permanent Upgrades */}
           <section>
-            <h3 className="font-pixel mb-3 text-xs font-bold text-[#c5cce0]">Permanent Perks</h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <h3 className="font-pixel mb-3 text-sm font-bold tracking-wider text-[#c8c3b5] uppercase">
+              Permanent Upgrades
+            </h3>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {META_UPGRADES.map((up) => {
                 const lv = profile.upgrades[up.id] ?? 0;
                 const maxed = lv >= up.maxLevel;
@@ -168,15 +179,15 @@ export function ArmoryModal({
                       gameAudio.playArmoryBuy();
                       onBuyUpgrade(up.id);
                     }}
-                    className={`flex items-center gap-3.5 border-2 p-3 text-left transition-colors ${
+                    className={`flex items-center gap-3 rounded-[3px] border p-3 text-left transition-colors ${
                       maxed
-                        ? 'border-[#385247] bg-[#17211e]'
+                        ? 'border-[#3d5748] bg-[#18211c]'
                         : canAfford
-                          ? 'cursor-pointer border-[#444e6b] bg-[#191e2e] hover:border-[#f5a623]'
-                          : 'cursor-not-allowed border-[#2c3245] bg-[#141724] opacity-65'
+                          ? 'cursor-pointer border-[#464d4b] bg-[#181b1d] hover:border-[#c89643]'
+                          : 'cursor-not-allowed border-[#2c3130] bg-[#141718] opacity-60'
                     }`}
                   >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#30374c] bg-[#121521]">
+                    <div className="ink-well flex h-11 w-11 shrink-0 items-center justify-center">
                       <img
                         src={getMetaIconDataUrl(up.id)}
                         alt={up.name}
@@ -185,12 +196,15 @@ export function ArmoryModal({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-[#eef0f6]">{up.name}</span>
-                        <span className="font-pixel text-[10px] font-bold whitespace-nowrap" style={{ color: maxed ? '#6bd17b' : canAfford ? '#ffd166' : '#8d97b0' }}>
+                        <span className="truncate text-sm font-semibold text-[#ddd9cc]">{up.name}</span>
+                        <span
+                          className="font-num text-[10px] font-bold uppercase whitespace-nowrap"
+                          style={{ color: maxed ? '#76b87f' : canAfford ? '#e0b25c' : '#8a8679' }}
+                        >
                           {maxed ? 'Max' : `${cost}`}
                         </span>
                       </div>
-                      <p className="text-xs text-[#9aa3ba]">
+                      <p className="font-num text-[11px] text-[#9e998b]">
                         Lv {lv}/{up.maxLevel} · {up.effectLabel(lv || 1)}
                       </p>
                     </div>
@@ -201,11 +215,11 @@ export function ArmoryModal({
           </section>
         </div>
 
-        <div className="mt-5 flex justify-end border-t border-[#343c54] pt-4">
+        <div className="mt-5 flex justify-end border-t border-[#3b4240] pt-4">
           <button
             type="button"
             onClick={onClose}
-            className="pixel-btn-secondary font-pixel cursor-pointer px-6 py-2 text-xs font-bold whitespace-nowrap"
+            className="pixel-btn-secondary font-pixel cursor-pointer px-6 py-2 text-sm font-bold tracking-wider uppercase whitespace-nowrap"
           >
             Done
           </button>

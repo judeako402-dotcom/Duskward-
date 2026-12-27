@@ -1,4 +1,4 @@
-import type { PerkId, UpgradeChoice, WeaponDef, WeaponId } from './types';
+import type { PerkId, RelicDef, RelicId, UpgradeChoice, WeaponDef, WeaponId } from './types';
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: {
@@ -127,6 +127,49 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     auto: true,
     isFlame: true,
     accent: '#ff7043',
+    minWave: 3,
+  },
+  crossbow: {
+    id: 'crossbow',
+    name: 'Heavy Crossbow',
+    shortDesc: 'Silent steel bolt that skewers rows and triggers heavy knockback.',
+    damage: 78,
+    fireRate: 1.65,
+    pellets: 1,
+    spread: 0.015,
+    speed: 780,
+    magSize: 5,
+    reloadTime: 1.05,
+    range: 680,
+    knockback: 230,
+    shake: 3.6,
+    bulletColor: '#d9c6a0',
+    bulletSize: 3.6,
+    pierce: 3,
+    auto: true,
+    accent: '#c8b07a',
+    minWave: 2,
+  },
+  tesla: {
+    id: 'tesla',
+    name: 'Arc Coil',
+    shortDesc: 'Unleashes crackling arcs that chain lightning between packed undead.',
+    damage: 26,
+    fireRate: 3.8,
+    pellets: 1,
+    spread: 0.08,
+    speed: 680,
+    magSize: 14,
+    reloadTime: 1.15,
+    range: 420,
+    knockback: 45,
+    shake: 2.8,
+    bulletColor: '#7be0ff',
+    bulletSize: 3.8,
+    pierce: 0,
+    auto: true,
+    isBeam: true,
+    accent: '#5cc8ff',
     minWave: 3,
   },
 };
@@ -360,9 +403,99 @@ export const WEAPON_EVOLUTIONS: Record<WeaponId, EvolutionDef> = {
     bulletColor: '#8bb8ff',
     siphonBonus: 1,
   },
+  crossbow: {
+    weaponId: 'crossbow',
+    requiredPerk: 'pierce',
+    requiredLevel: 1,
+    name: 'Phantom Ballista',
+    shortDesc: 'Twin spectral bolts that skewer whole corridors and split stone.',
+    statDelta: 'EVOLVE · Twin bolts · +4 pierce',
+    accent: '#c4e0a8',
+    damageMult: 1.55,
+    fireRateMult: 1.25,
+    magMult: 1.4,
+    reloadMult: 0.8,
+    extraPellets: 1,
+    extraPierce: 4,
+    extraBounces: 1,
+    bulletColor: '#d6f5b0',
+  },
+  tesla: {
+    weaponId: 'tesla',
+    requiredPerk: 'ricochet',
+    requiredLevel: 1,
+    name: 'Storm Sovereign',
+    shortDesc: 'Forked lightning discharge that jumps across hordes and blasts shields.',
+    statDelta: 'EVOLVE · Shockwave arc · +2 bounce',
+    accent: '#7ce8ff',
+    damageMult: 1.5,
+    fireRateMult: 1.25,
+    magMult: 1.42,
+    reloadMult: 0.82,
+    extraPellets: 1,
+    extraPierce: 2,
+    extraBounces: 2,
+    bulletColor: '#a6f0ff',
+    explosiveRadius: 42,
+  },
 };
 
-const WEAPON_ORDER: WeaponId[] = ['shotgun', 'smg', 'scatter', 'rail', 'flamer', 'pistol'];
+export const RELICS: Record<RelicId, RelicDef> = {
+  blood_vial: {
+    id: 'blood_vial',
+    name: 'Crimson Vial',
+    desc: 'Heals +2 HP on special or boss kills and boosts critical punch.',
+    statLabel: '+15% Crit · +2 HP / elite KO',
+    accent: '#d4574c',
+  },
+  magnet_coil: {
+    id: 'magnet_coil',
+    name: 'Lodestone Core',
+    desc: 'Pulls pickups from wide range and squeezes extra Dusk Shards.',
+    statLabel: '2.5x Magnet · +20% Shards',
+    accent: '#e0b25c',
+  },
+  thorn_charm: {
+    id: 'thorn_charm',
+    name: 'Barbed Charm',
+    desc: 'Attackers who strike you take sharp thorn damage and knockback.',
+    statLabel: '35 Thorns · Repel knockback',
+    accent: '#9c9e8a',
+  },
+  frost_lens: {
+    id: 'frost_lens',
+    name: 'Rime Prism',
+    desc: 'Rounds chill targets, slowing their rush speed for 1.6 seconds.',
+    statLabel: '-28% Enemy Slow on hit',
+    accent: '#6cc8e8',
+  },
+  ember_heart: {
+    id: 'ember_heart',
+    name: 'Pyre Heart',
+    desc: 'Melee shoves and blasts ignite undead. Adds +1 Turret & Mine cap.',
+    statLabel: 'Ignite shove · +1 Gadgets',
+    accent: '#eb7a3c',
+  },
+};
+
+export const RELIC_ORDER: RelicId[] = [
+  'blood_vial',
+  'magnet_coil',
+  'thorn_charm',
+  'frost_lens',
+  'ember_heart',
+];
+
+const WEAPON_ORDER: WeaponId[] = [
+  'shotgun',
+  'smg',
+  'scatter',
+  'rail',
+  'flamer',
+  'crossbow',
+  'tesla',
+  'pistol',
+];
 
 export function generateUpgradeChoices(
   waveCleared: number,
@@ -371,7 +504,8 @@ export function generateUpgradeChoices(
   perks: Partial<Record<PerkId, number>>,
   hp: number,
   maxHp: number,
-  ownedWeapons: Array<{ id: WeaponId; evolved: boolean }> = []
+  ownedWeapons: Array<{ id: WeaponId; evolved: boolean }> = [],
+  ownedRelics: RelicId[] = []
 ): UpgradeChoice[] {
   const pool: Array<{ choice: UpgradeChoice; weight: number }> = [];
   const evolutionsReady: UpgradeChoice[] = [];
@@ -487,6 +621,28 @@ export function generateUpgradeChoices(
         synergyHint,
       },
     });
+  }
+
+  // Offer unowned Relic Trinkets starting Wave 2
+  if (waveCleared >= 2) {
+    const missingRelics = RELIC_ORDER.filter((id) => !ownedRelics.includes(id));
+    for (const rId of missingRelics) {
+      const def = RELICS[rId];
+      pool.push({
+        weight: 6.5,
+        choice: {
+          uid: `relic-${rId}`,
+          kind: 'relic',
+          id: rId,
+          title: def.name,
+          subtitle: 'Relic Trinket · Passive',
+          description: def.desc,
+          statDelta: def.statLabel,
+          accent: def.accent,
+          synergyHint: 'RUN RELIC',
+        },
+      });
+    }
   }
 
   // Weighted sampling without replacement, preferring at least 1 weapon option

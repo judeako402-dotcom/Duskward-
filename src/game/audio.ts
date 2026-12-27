@@ -261,6 +261,14 @@ class GameAudio {
         this.tone('sine', 1240 * jitter, 320, 0.14, 0.22);
         this.burstNoise(0.09, 3200, 'highpass', 0.22);
         break;
+      case 'crossbow':
+        this.burstNoise(0.06, 1450 * jitter, 'bandpass', 0.3, 1.5);
+        this.tone('triangle', 360 * jitter, 110, 0.085, 0.24);
+        break;
+      case 'tesla':
+        this.burstNoise(0.09, 3600 * jitter, 'bandpass', 0.26, 2.4);
+        this.tone('sawtooth', 620 * jitter, 240, 0.11, 0.22);
+        break;
       case 'flamer':
         this.burstNoise(0.08, 520 * jitter, 'bandpass', 0.19, 0.7);
         break;
@@ -564,6 +572,74 @@ class GameAudio {
     if (!this.ready()) return;
     this.burstNoise(0.18, 520, 'bandpass', 0.26, 1.3);
     this.tone('sawtooth', 120, 62, 0.22, 0.2);
+  }
+
+  playLampBreak(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.12, 4600, 'highpass', 0.42);
+    this.tone('square', 1480, 620, 0.08, 0.12);
+    this.tone('triangle', 920, 260, 0.14, 0.14, 0.04);
+  }
+
+  playTurretDeploy(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 260, 420, 0.08, 0.22);
+    this.tone('square', 520, 740, 0.07, 0.14, 0.07);
+    this.burstNoise(0.06, 1800, 'bandpass', 0.18);
+  }
+
+  playTurretShot(): void {
+    if (!this.ready()) return;
+    const jitter = 0.94 + Math.random() * 0.12;
+    this.burstNoise(0.045, 2200 * jitter, 'bandpass', 0.18, 1.4);
+    this.tone('square', 340 * jitter, 110, 0.04, 0.09);
+  }
+
+  playMineDeploy(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 480, 320, 0.08, 0.2);
+    this.tone('triangle', 680, 680, 0.05, 0.14, 0.09);
+  }
+
+  playMineBeep(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 1240, 1240, 0.05, 0.12);
+  }
+
+  playWindGust(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.7, 520, 'bandpass', 0.18, 0.65);
+  }
+
+  playAcidHiss(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.14, 3400, 'highpass', 0.11);
+    this.burstNoise(0.1, 1950, 'bandpass', 0.08, 1.8);
+  }
+
+  playThunderRumble(): void {
+    if (!this.ready()) return;
+    this.burstNoise(1.35, 165, 'lowpass', 0.34);
+    this.tone('sawtooth', 72, 34, 1.15, 0.16);
+  }
+
+  playShove(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.11, 1400, 'bandpass', 0.42, 0.85);
+    this.tone('triangle', 240, 75, 0.12, 0.32);
+  }
+
+  playShieldClank(): void {
+    if (!this.ready()) return;
+    this.tone('square', 920, 460, 0.08, 0.2);
+    this.burstNoise(0.05, 3200, 'highpass', 0.24);
+  }
+
+  playRescueChime(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 440, 440, 0.12, 0.22, 0);
+    this.tone('triangle', 554, 554, 0.12, 0.22, 0.09);
+    this.tone('triangle', 659, 659, 0.24, 0.24, 0.18);
   }
 
   // Keep reference to prevent GC warnings

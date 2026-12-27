@@ -5,6 +5,7 @@ import type {
   PerkId,
   PickupKind,
   RectObstacle,
+  RelicId,
   SurvivorClassId,
   WeaponId,
 } from './types';
@@ -637,6 +638,122 @@ const BOSS_REAPER_F2 = [
   '......oo.....oo.....oo......',
 ];
 
+const RIOT_PAL: Record<string, string> = {
+  o: '#0f1216',
+  H: '#3a4a59',
+  h: '#647d94',
+  v: '#7ebad9',
+  G: '#6e8c74',
+  g: '#9cb89f',
+  S: '#4e5d6b',
+  s: '#9cb0c2',
+  B: '#283038',
+};
+const RIOT_F1 = [
+  '.....ooooo......',
+  '....oHHhhHo.....',
+  '...oHvvvvvHo....',
+  '...oHGGggGHo.oo.',
+  '..oBSHHBBHSsoSSo',
+  '..oBSHHHBHSsoSSo',
+  '..oBBBBBBBSsoSSo',
+  '..oBSHHBBBSsoSSo',
+  '...oBBBBBBooSSo.',
+  '...oBBooBB..oo..',
+  '...oBB..oB......',
+  '...oo...oo......',
+];
+const RIOT_F2 = [
+  '.....ooooo......',
+  '....oHHhhHo.....',
+  '...oHvvvvvHo....',
+  '...oHGGggGHo.oo.',
+  '..oBSHHBBHSsoSSo',
+  '..oBSHHHBHSsoSSo',
+  '..oBBBBBBBSsoSSo',
+  '..oBSHHBBBSsoSSo',
+  '...oBBBBBBooSSo.',
+  '....oB..oBB.oo..',
+  '...oB...oBB.....',
+  '...oo....oo.....',
+];
+
+const STALKER_PAL: Record<string, string> = {
+  o: '#0b0a12',
+  D: '#221c33',
+  d: '#3e335c',
+  P: '#785ca3',
+  e: '#e85d75',
+  C: '#5d4a7d',
+};
+const STALKER_F1 = [
+  '....ooooo.....',
+  '...oDdddDo....',
+  '..oDdeDedDo...',
+  '..oDDddddDo...',
+  '.oDPPPdPPPDoo.',
+  'oCCoDDDDDoCCCo',
+  '.o..oDDDDo..o.',
+  '....oD..oD....',
+  '...oD...oD....',
+  '...oo....oo...',
+];
+const STALKER_F2 = [
+  '....ooooo.....',
+  '...oDdddDo....',
+  '..oDdeDedDo...',
+  '..oDDddddDo...',
+  '.oDPPPdPPPDoo.',
+  'oCo.oDDDDo.oCo',
+  '....oDDDDo....',
+  '...oD...oD....',
+  '..oD.....oD...',
+  '..oo.....oo...',
+];
+
+const BOSS_WARDEN_PAL: Record<string, string> = {
+  o: '#100d0b',
+  A: '#3d3933',
+  a: '#635d52',
+  Y: '#c89643',
+  y: '#f2ca79',
+  S: '#7f898f',
+  R: '#a84239',
+  e: '#ffd166',
+};
+const BOSS_WARDEN_F1 = [
+  '.......oooooooooooo.......',
+  '.....ooAAAaaaYYYAAaoo.....',
+  '....oAAAaYYYYyyYYYYAao....',
+  '...oAAaaAoeeyyyeeoAAaao...',
+  '..oAAAaaAAAAaaAAAAaaAAAo..',
+  '.oYYYYAAAARRYYYRRAAAYYYYo.',
+  'oSYYYYAAaAAYYYYYAAaAAYYYSo',
+  'oSSooAAaaAAAAAAAAAaaAAooSo',
+  'oSS..oAAAaaAAAAaaAAAAo..So',
+  '.oo..oAAAYYYYYYYYAAao...oo',
+  '.....oAAAaaAAAAaaAAAo.....',
+  '.....oAAAo..oo..oAAAo.....',
+  '....oAAAo........oAAAo....',
+  '....oooo..........oooo....',
+];
+const BOSS_WARDEN_F2 = [
+  '.......oooooooooooo.......',
+  '.....ooAAAaaaYYYAAaoo.....',
+  '....oAAAaYYYYyyYYYYAao....',
+  '...oAAaaAoeeyyyeeoAAaao...',
+  '..oAAAaaAAAAaaAAAAaaAAAo..',
+  '.oYYYYAAAARRYYYRRAAAYYYYo.',
+  'oSYYYYAAaAAYYYYYAAaAAYYYSo',
+  'oSSooAAaaAAAAAAAAAaaAAooSo',
+  'oSS..oAAAaaAAAAaaAAAAo..So',
+  '.oo..oAAAYYYYYYYYAAao...oo',
+  '......oAAAaaAAaaAAAo......',
+  '....oAAAo..oooo..oAAAo....',
+  '...oAAAo..........oAAAo...',
+  '...oooo............oooo...',
+];
+
 const WEAPON_MATRICES: Record<WeaponId, { rows: string[]; pal: Record<string, string>; muzzleX: number }> = {
   pistol: {
     rows: ['.ooooooo', 'oSSSSSSo', 'oBBooBB.', '.oo.....'],
@@ -667,6 +784,16 @@ const WEAPON_MATRICES: Record<WeaponId, { rows: string[]; pal: Record<string, st
     rows: ['..ooooooooooooo', 'ooAAABBBBBSSSo.', 'oAAAABBBBBSSSoo', '.ooo.ooooo.....'],
     pal: { o: '#11141c', A: '#d45a3b', B: '#454c5e', S: '#b8c0cf' },
     muzzleX: 15,
+  },
+  crossbow: {
+    rows: ['........oo.....', '..ooooWWSSoooo.', 'ooWWBBBBSSSWWWo', '.oo...ooSSoooo.', '........oo.....'],
+    pal: { o: '#14110e', W: '#8f6239', B: '#4a433d', S: '#c2ccb8' },
+    muzzleX: 15,
+  },
+  tesla: {
+    rows: ['..ooooooooooooo..', 'ooBBBCCWWCCSSCCo.', 'oBBBBCCWWCCSSCCo.', '.oo..oo..oo......'],
+    pal: { o: '#0e141c', B: '#353e52', C: '#4bb8e8', W: '#d9f6ff', S: '#9bb2c7' },
+    muzzleX: 17,
   },
 };
 
@@ -742,6 +869,31 @@ const EVOLVED_WEAPON_MATRICES: Record<WeaponId, { rows: string[]; pal: Record<st
     ],
     pal: { o: '#0b141a', T: '#14b8a6', C: '#67e8f9', W: '#e0ffff', B: '#2e3a4d', S: '#b8d0e0' },
     muzzleX: 19,
+  },
+  // Phantom Ballista — ethereal jade twin-limb heavy crossbow
+  crossbow: {
+    rows: [
+      '..........ooo......',
+      '...oooooGGWWWoooo..',
+      '.ooGGGWWBBGGGSSWWo.',
+      'oGGGWWBBBBGGSSWWo..',
+      '...oo...ooWWWooo...',
+      '..........ooo......',
+    ],
+    pal: { o: '#0d140f', G: '#6ea85e', W: '#d6f5b0', B: '#2f3d32', S: '#b8c9b4' },
+    muzzleX: 19,
+  },
+  // Storm Sovereign — twin-coil lightning arc cannon
+  tesla: {
+    rows: [
+      '...oooooooooooooooo..',
+      '.ooBBCCWWCCSSCCWWCCo.',
+      'oBBBBCCWWCCSSSSWWCCo.',
+      '.ooBBCCWWooooCCoooo..',
+      '...oo..oo....oo......',
+    ],
+    pal: { o: '#09101a', B: '#22334d', C: '#38bdf8', W: '#e6faff', S: '#cbdcf0' },
+    muzzleX: 21,
   },
 };
 
@@ -855,6 +1007,7 @@ const BARRICADE_PAL = { o: '#141112', w: '#9c6c43', W: '#694427', s: '#8f8875', 
 export interface PixelBank {
   arenaCanvas: HTMLCanvasElement;
   lampPost: HTMLCanvasElement;
+  lampPostBroken: HTMLCanvasElement;
   lampGlow: HTMLCanvasElement;
   survivor: SpritePair;
   survivorByClass: Record<SurvivorClassId, SpritePair>;
@@ -872,6 +1025,10 @@ export interface PixelBank {
   stashChestOpen: HTMLCanvasElement;
   barricade: HTMLCanvasElement;
   barricadeDamaged: HTMLCanvasElement;
+  turretBase: HTMLCanvasElement;
+  turretHead: HTMLCanvasElement;
+  mine: HTMLCanvasElement;
+  mineArmed: HTMLCanvasElement;
 }
 
 let cachedBank: PixelBank | null = null;
@@ -1554,9 +1711,108 @@ export function getPixelBank(): PixelBank {
     pickups[id] = bakeMatrix(def.rows, def.pal);
   });
 
+  const lampPostBroken = bakeMatrix(
+    [
+      '................',
+      '................',
+      '................',
+      '.......d........',
+      '......odo.......',
+      '......odo.......',
+      '.......do.......',
+      '.......do.......',
+      '.......do.......',
+      '.......do.......',
+      '.......do.......',
+      '......odo.......',
+      '.....oMMdo......',
+      '.....oMMdo......',
+      '....oooooo......',
+      '................',
+    ],
+    { o: '#0e1018', d: '#363d4d', M: '#4c5468' },
+    false
+  );
+
+  const turretBase = bakeMatrix(
+    [
+      '................',
+      '.....oooooo.....',
+      '....oMMMMMMo....',
+      '...oMggggggMo...',
+      '..oMggMMMMggMo..',
+      '..oMgMooooMgMo..',
+      '..oMgMoCCoMgMo..',
+      '..oMgMooooMgMo..',
+      '..oMggMMMMggMo..',
+      '...oMggggggMo...',
+      '..oMMooooooMMo..',
+      '.oMMo......oMMo.',
+      '.ooo........ooo.',
+      '................',
+      '................',
+      '................',
+    ],
+    { o: '#10131c', M: '#4e5870', g: '#707d9c', C: '#45c4b0' },
+    false
+  );
+
+  const turretHead = bakeMatrix(
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '....oooooo......',
+      '...oGGGGGGoooo..',
+      '..oGGCCCCCCGGGG.',
+      '..oGGGGGGGGGMMo.',
+      '..oGGGGGGGGGMMo.',
+      '..oGGCCCCCCGGGG.',
+      '...oGGGGGGoooo..',
+      '....oooooo......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ],
+    { o: '#10131c', G: '#7d89a8', C: '#45c4b0', M: '#2c3345' },
+    false
+  );
+
+  const mineRows = [
+    '................',
+    '................',
+    '................',
+    '................',
+    '......oooo......',
+    '....ooMMMMoo....',
+    '...oMggMMggMo...',
+    '...oMgmLLmgMo...',
+    '...oMgmLLmgMo...',
+    '...oMggMMggMo...',
+    '....ooMMMMoo....',
+    '......oooo......',
+    '................',
+    '................',
+    '................',
+    '................',
+  ];
+  const mine = bakeMatrix(
+    mineRows,
+    { o: '#10131c', M: '#3a4257', g: '#5a6580', m: '#2c3242', L: '#7a252a' },
+    false
+  );
+  const mineArmed = bakeMatrix(
+    mineRows,
+    { o: '#10131c', M: '#3a4257', g: '#5a6580', m: '#2c3242', L: '#ff5263' },
+    false
+  );
+
   cachedBank = {
     arenaCanvas: buildArenaBackground(),
     lampPost: buildLampPost(),
+    lampPostBroken,
     lampGlow: buildLampGlowSprite(),
     survivor,
     survivorByClass,
@@ -1564,6 +1820,8 @@ export function getPixelBank(): PixelBank {
       shambler: zombieOutfits.civilian.shambler,
       runner: zombieOutfits.civilian.runner,
       brute: makePair(BRUTE_F1, BRUTE_F2, BRUTE_PAL),
+      riot: makePair(RIOT_F1, RIOT_F2, RIOT_PAL),
+      stalker: makePair(STALKER_F1, STALKER_F2, STALKER_PAL),
       spitter: makePair(SPITTER_F1, SPITTER_F2, SPITTER_PAL),
       screamer: makePair(SCREAMER_F1, SCREAMER_F2, SCREAMER_PAL),
       boomer: makePair(BOOMER_F1, BOOMER_F2, BOOMER_PAL),
@@ -1571,6 +1829,7 @@ export function getPixelBank(): PixelBank {
       boss_juggernaut: makePair(BOSS_JUGG_F1, BOSS_JUGG_F2, BOSS_JUGG_PAL),
       boss_reaper: makePair(BOSS_REAPER_F1, BOSS_REAPER_F2, BOSS_REAPER_PAL),
       boss_amalgam: makePair(BOSS_AMALGAM_F1, BOSS_AMALGAM_F2, BOSS_AMALGAM_PAL),
+      boss_warden: makePair(BOSS_WARDEN_F1, BOSS_WARDEN_F2, BOSS_WARDEN_PAL),
     },
     zombieOutfits,
     weapons,
@@ -1585,6 +1844,10 @@ export function getPixelBank(): PixelBank {
     stashChestOpen: bakeMatrix(STASH_CHEST_OPEN_ROWS, STASH_CHEST_PAL, false),
     barricade: bakeMatrix(BARRICADE_ROWS, BARRICADE_PAL, false),
     barricadeDamaged: bakeMatrix(BARRICADE_DAMAGED_ROWS, BARRICADE_PAL, false),
+    turretBase,
+    turretHead,
+    mine,
+    mineArmed,
   };
 
   return cachedBank;
@@ -1697,6 +1960,39 @@ export function getClassIconDataUrl(id: SurvivorClassId): string {
   if (cached) return cached;
   const bank = getPixelBank();
   const url = bank.survivorByClass[id].frames[0].toDataURL('image/png');
+  iconCache.set(key, url);
+  return url;
+}
+
+const RELIC_ICON_MATRICES: Record<RelicId, { rows: string[]; pal: Record<string, string> }> = {
+  blood_vial: {
+    rows: ['..ooo..', '..oSo..', '.oRRRo.', 'oRrrRRo', 'oRRRRRo', '.oRRRo.', '..ooo..'],
+    pal: { o: '#151010', S: '#9fa8a3', R: '#b83c32', r: '#e8786e' },
+  },
+  magnet_coil: {
+    rows: ['.oo.oo.', 'oYoooYo', 'oYo.oYo', 'oSS.SSo', 'oSSoSSo', '.oSSSo.', '..ooo..'],
+    pal: { o: '#14120e', Y: '#d9a441', S: '#7d8784' },
+  },
+  thorn_charm: {
+    rows: ['...o...', '.o.S.o.', 'oSSSSSo', '.oSWSs.', 'oSSSSSo', '.o.S.o.', '...o...'],
+    pal: { o: '#121412', S: '#8b9182', W: '#e0dccb', s: '#595e52' },
+  },
+  frost_lens: {
+    rows: ['...o...', '..oCo..', '.oCWWo.', 'oCWWCCo', '.oCCCo.', '..oCo..', '...o...'],
+    pal: { o: '#0e161c', C: '#4bb8e8', W: '#d9f6ff' },
+  },
+  ember_heart: {
+    rows: ['..o.o..', '.oYoYo.', 'oORRRRo', 'oRYYRRo', '.oRRRo.', '..oRo..', '...o...'],
+    pal: { o: '#1a100c', R: '#c94a2a', O: '#f07c36', Y: '#ffd166' },
+  },
+};
+
+export function getRelicIconDataUrl(id: RelicId): string {
+  const key = `relic:${id}`;
+  const cached = iconCache.get(key);
+  if (cached) return cached;
+  const def = RELIC_ICON_MATRICES[id];
+  const url = bakeMatrix(def.rows, def.pal).toDataURL('image/png');
   iconCache.set(key, url);
   return url;
 }

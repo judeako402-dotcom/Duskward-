@@ -4,6 +4,8 @@ export const CODEX_ORDER: EnemyKind[] = [
   'shambler',
   'runner',
   'brute',
+  'riot',
+  'stalker',
   'spitter',
   'screamer',
   'boomer',
@@ -11,6 +13,7 @@ export const CODEX_ORDER: EnemyKind[] = [
   'boss_juggernaut',
   'boss_reaper',
   'boss_amalgam',
+  'boss_warden',
 ];
 
 export const CODEX_ENTRIES: Record<EnemyKind, CodexEntryDef> = {
@@ -40,6 +43,24 @@ export const CODEX_ENTRIES: Record<EnemyKind, CodexEntryDef> = {
     summary: 'Heavy-shouldered husk built to absorb pellets and pin survivors.',
     tip: 'Kite around cover and burst with shotguns, rail bolts, or barrels.',
     accent: '#a9b3c9',
+  },
+  riot: {
+    kind: 'riot',
+    name: 'Riot Guard',
+    role: 'Special',
+    threat: 4,
+    summary: 'Armored zombie carrying a heavy steel shield that blocks frontal bullets.',
+    tip: 'Break its guard with a Melee Shove [T], flank behind it, or hit with explosives.',
+    accent: '#6c8ea8',
+  },
+  stalker: {
+    kind: 'stalker',
+    name: 'Shadow Stalker',
+    role: 'Special',
+    threat: 4,
+    summary: 'Phasing hunter that slips through fog before lunging in sudden bursts.',
+    tip: 'Watch for its red eye telegraph and shove mid-lunge to stagger it.',
+    accent: '#9b7ec4',
   },
   spitter: {
     kind: 'spitter',
@@ -103,6 +124,15 @@ export const CODEX_ENTRIES: Record<EnemyKind, CodexEntryDef> = {
     summary: 'Living mass of fused corpses that drags nearby zombies in to merge, heal, and grow giant.',
     tip: 'Burn down nearby shamblers before tendrils pull them into its body.',
     accent: '#ff5d73',
+  },
+  boss_warden: {
+    kind: 'boss_warden',
+    name: 'Iron Warden',
+    role: 'Boss',
+    threat: 5,
+    summary: 'Three-phase armored commander that deploys Riot Guards, charges, and unleashes shockwave slams.',
+    tip: 'Break its armored rhythm with shoves, cover, and evolved piercing weapons.',
+    accent: '#e0b25c',
   },
 };
 

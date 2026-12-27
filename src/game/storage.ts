@@ -266,6 +266,33 @@ export function saveTouchMode(mode: 'auto' | 'on' | 'off'): void {
   safeSetItem(TOUCH_KEY, mode);
 }
 
+const TOUCH_SETTINGS_KEY = 'duskward_touch_settings_v1';
+
+export function loadTouchSettings(): import('./types').TouchSettings {
+  const mode = loadTouchMode();
+  const raw = safeGetItem(TOUCH_SETTINGS_KEY);
+  if (!raw) return { mode, size: 1, opacity: 0.9, aimAssist: true };
+  try {
+    const p = JSON.parse(raw) as Partial<import('./types').TouchSettings>;
+    return {
+      mode: p.mode === 'on' || p.mode === 'off' || p.mode === 'auto' ? p.mode : mode,
+      size: typeof p.size === 'number' && Number.isFinite(p.size) ? Math.max(0.75, Math.min(1.35, p.size)) : 1,
+      opacity:
+        typeof p.opacity === 'number' && Number.isFinite(p.opacity)
+          ? Math.max(0.35, Math.min(1, p.opacity))
+          : 0.9,
+      aimAssist: typeof p.aimAssist === 'boolean' ? p.aimAssist : true,
+    };
+  } catch {
+    return { mode, size: 1, opacity: 0.9, aimAssist: true };
+  }
+}
+
+export function saveTouchSettings(s: import('./types').TouchSettings): void {
+  saveTouchMode(s.mode);
+  safeSetItem(TOUCH_SETTINGS_KEY, JSON.stringify(s));
+}
+
 const CODEX_KEY = 'duskward_codex_v1';
 const ACH_KEY = 'duskward_achievements_v1';
 const MAPS_PLAYED_KEY = 'duskward_maps_played_v1';

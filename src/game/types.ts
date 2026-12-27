@@ -11,7 +11,9 @@ export type WeaponId =
   | 'smg'
   | 'scatter'
   | 'rail'
-  | 'flamer';
+  | 'flamer'
+  | 'crossbow'
+  | 'tesla';
 
 export type PerkId =
   | 'damage'
@@ -29,13 +31,31 @@ export type EnemyKind =
   | 'shambler'
   | 'runner'
   | 'brute'
+  | 'riot'
+  | 'stalker'
   | 'spitter'
   | 'screamer'
   | 'boomer'
   | 'boss_alpha'
   | 'boss_juggernaut'
   | 'boss_reaper'
-  | 'boss_amalgam';
+  | 'boss_amalgam'
+  | 'boss_warden';
+
+export type RelicId =
+  | 'blood_vial'
+  | 'magnet_coil'
+  | 'thorn_charm'
+  | 'frost_lens'
+  | 'ember_heart';
+
+export interface RelicDef {
+  id: RelicId;
+  name: string;
+  desc: string;
+  statLabel: string;
+  accent: string;
+}
 
 export type PickupKind = 'medkit' | 'overdrive' | 'relic' | 'molotov' | 'shard';
 
@@ -110,8 +130,8 @@ export interface WeaponSlotHud {
 
 export interface UpgradeChoice {
   uid: string;
-  kind: 'weapon' | 'perk' | 'evolution';
-  id: WeaponId | PerkId;
+  kind: 'weapon' | 'perk' | 'evolution' | 'relic';
+  id: WeaponId | PerkId | RelicId;
   title: string;
   subtitle: string;
   description: string;
@@ -167,6 +187,15 @@ export interface RunSummaryWeapon {
 export type MapId = 'square' | 'cemetery' | 'subway' | 'rooftop';
 
 export type TouchMode = 'auto' | 'on' | 'off';
+
+export interface TouchSettings {
+  mode: TouchMode;
+  size: number; // 0.75..1.35
+  opacity: number; // 0.35..1
+  aimAssist: boolean;
+}
+
+export type WeatherKind = 'clear' | 'rain' | 'wind' | 'storm' | 'acid' | 'fog';
 
 export interface AudioSettings {
   sfxVolume: number; // 0..1
@@ -249,11 +278,39 @@ export interface HudSnapshot {
   stashesFound: number;
   totalStashes: number;
   killCamText: string | null;
+  turrets: number;
+  maxTurrets: number;
+  mines: number;
+  maxMines: number;
+  weatherKind: WeatherKind;
+  weatherLabel: string | null;
+  inShelter: boolean;
+  shoveReady: boolean;
+  shoveCooldownRatio: number;
+  relics: RelicId[];
+  companionsCount: number;
+  survivorsRescued: number;
 }
 
 export interface RectObstacle {
   id: string;
-  kind: 'fountain' | 'planter' | 'crate' | 'bollard' | 'crypt' | 'headstone' | 'pillar' | 'acunit' | 'skylight';
+  kind:
+    | 'fountain'
+    | 'planter'
+    | 'crate'
+    | 'bollard'
+    | 'crypt'
+    | 'headstone'
+    | 'pillar'
+    | 'acunit'
+    | 'skylight'
+    | 'building_teal'
+    | 'building_brick'
+    | 'dumpster'
+    | 'bench'
+    | 'fence'
+    | 'tree'
+    | 'water_tower';
   x: number;
   y: number;
   w: number;

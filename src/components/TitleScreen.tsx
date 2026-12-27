@@ -1,4 +1,4 @@
-import { BookOpen, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Shield, Skull, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { useEffect } from 'react';
 
 interface TitleScreenProps {
@@ -34,128 +34,112 @@ export function TitleScreen({
   }, [onStart]);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-5 py-6 sm:px-6 sm:py-10">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-5 py-6 sm:px-6 sm:py-9">
+      {/* Subtle top-right audio control */}
       <div className="flex w-full max-w-6xl items-center justify-end">
         <button
           type="button"
           onClick={onToggleMute}
           aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-          className="pixel-btn-secondary pointer-events-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm"
+          className="pixel-btn-secondary pointer-events-auto flex h-10 w-10 cursor-pointer items-center justify-center"
         >
-          {muted ? <VolumeX className="h-4 w-4 text-[#9aa3ba]" /> : <Volume2 className="h-4 w-4 text-[#f5a623]" />}
+          {muted ? (
+            <VolumeX className="h-4 w-4 text-[#9e998b]" />
+          ) : (
+            <Volume2 className="h-4 w-4 text-[#c89643]" />
+          )}
         </button>
       </div>
 
-      <div className="flex w-full max-w-2xl flex-col items-center text-center">
-        <div
-          className="mb-3 flex items-center justify-center"
-          style={{ filter: 'drop-shadow(0 6px 0 rgba(10,12,18,0.85))' }}
-        >
-          <svg
-            width="420"
-            height="92"
-            viewBox="0 0 420 92"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-auto w-[min(86vw,460px)]"
-            role="img"
-            aria-label="Duskward"
-          >
-            <rect x="200" y="2" width="20" height="4" fill="#475c4b" />
-            <rect x="204" y="6" width="12" height="12" fill="#f5a623" stroke="#141722" strokeWidth="2" />
-            <rect x="207" y="9" width="6" height="6" fill="#fff1c2" />
-            <rect x="132" y="11" width="62" height="2" fill="#596485" />
-            <rect x="226" y="11" width="62" height="2" fill="#596485" />
-            <text
-              x="210"
-              y="72"
-              textAnchor="middle"
-              fill="#141722"
-              fontFamily="Silkscreen, monospace"
-              fontWeight="700"
-              fontSize="56"
-              letterSpacing="4"
-              dx="4"
-              dy="4"
-            >
-              DUSKWARD
-            </text>
-            <text
-              x="210"
-              y="72"
-              textAnchor="middle"
-              fill="#eef0f6"
-              stroke="#141722"
-              strokeWidth="4"
-              paintOrder="stroke fill"
-              fontFamily="Silkscreen, monospace"
-              fontWeight="700"
-              fontSize="56"
-              letterSpacing="4"
-            >
-              DUSKWARD
-            </text>
-            <rect x="86" y="83" width="248" height="4" fill="#f5a623" />
-            <rect x="86" y="87" width="248" height="2" fill="#9c5a10" />
-          </svg>
+      {/* Center Weathered Hand-Inked Command Menu (Image 2 style) */}
+      <div className="flex w-full max-w-lg flex-col items-center text-center">
+        {/* Emblem crest */}
+        <div className="mb-2 flex items-center gap-3 text-[#9e998b]">
+          <span className="h-[1.5px] w-12 bg-[#565c5a]" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#c89643] bg-[#1a1d1f]/90 shadow-lg">
+            <Skull className="h-5 w-5 text-[#ddd9cc]" />
+          </div>
+          <span className="h-[1.5px] w-12 bg-[#565c5a]" />
         </div>
 
-        <p
-          className="mb-7 max-w-md text-xs font-medium text-[#d6dbea] sm:text-sm"
-          style={{ textShadow: '0 2px 6px rgba(0,0,0,0.9)' }}
+        {/* Bold weathered display title */}
+        <h1
+          className="font-pixel text-[clamp(3.2rem,9vw,5.4rem)] leading-[0.9] font-extrabold tracking-[0.08em] text-[#ddd9cc] uppercase"
+          style={{
+            textShadow: '0 4px 0 #0e1012, 0 8px 24px rgba(0,0,0,0.85)',
+          }}
         >
-          Four connected biomes. Random drop every run.
+          Duskward
+        </h1>
+
+        <div className="mt-2 h-[3px] w-48 bg-gradient-to-r from-transparent via-[#c89643] to-transparent" />
+
+        <p
+          className="mt-3 mb-7 max-w-sm text-xs font-medium tracking-wide text-[#c8c3b5] sm:text-sm"
+          style={{ textShadow: '0 2px 8px rgba(0,0,0,0.95)' }}
+        >
+          Endless randomized world · Four sprawling biomes
           {bestScore > 0 ? (
             <>
-              {' '}
-              <span className="text-[#9aa3ba]">·</span>{' '}
-              <span className="font-pixel text-xs text-[#ffd166]">Best {bestScore.toLocaleString()}</span>
+              {' · '}
+              <span className="font-num font-bold text-[#e0b25c]">Best {bestScore.toLocaleString()}</span>
             </>
           ) : null}
         </p>
 
-        <div className="pointer-events-auto grid w-full max-w-sm grid-cols-2 gap-3 sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:items-center sm:justify-center">
+        {/* Weathered command plate */}
+        <div className="pixel-panel pointer-events-auto flex w-full max-w-sm flex-col gap-2.5 p-4">
           <button
             type="button"
             onClick={onStart}
-            className="pixel-btn-primary font-pixel col-span-2 cursor-pointer px-8 py-3.5 text-sm font-bold tracking-wider whitespace-nowrap sm:col-span-1 sm:min-w-[148px]"
+            className="pixel-btn-primary font-pixel w-full cursor-pointer py-3 text-lg font-extrabold tracking-[0.12em] uppercase whitespace-nowrap"
           >
             Play
           </button>
-          <button
-            type="button"
-            onClick={onOpenArmory}
-            className="pixel-btn-secondary font-pixel col-span-2 cursor-pointer px-5 py-3.5 text-xs font-bold tracking-wide whitespace-nowrap sm:col-span-1 sm:min-w-[136px]"
-          >
-            Armory ({shards})
-          </button>
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-2 px-4 py-3 text-xs font-bold tracking-wide whitespace-nowrap sm:min-w-[126px] sm:px-5 sm:py-3.5"
-          >
-            <BookOpen className="h-4 w-4 text-[#7ce8da]" />
-            Guide
-          </button>
-          <button
-            type="button"
-            onClick={onOpenLeaderboard}
-            className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-2 px-4 py-3 text-xs font-bold tracking-wide whitespace-nowrap sm:min-w-[126px] sm:px-5 sm:py-3.5"
-          >
-            <Trophy className="h-4 w-4 text-[#f5a623]" />
-            Scores
-          </button>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={onOpenArmory}
+              className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-1.5 py-2.5 text-sm font-bold tracking-wide uppercase whitespace-nowrap"
+            >
+              <Shield className="h-3.5 w-3.5 text-[#c89643]" />
+              Armory
+            </button>
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-1.5 py-2.5 text-sm font-bold tracking-wide uppercase whitespace-nowrap"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#5c9c94]" />
+              Guide
+            </button>
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-1.5 py-2.5 text-sm font-bold tracking-wide uppercase whitespace-nowrap"
+            >
+              <Trophy className="h-3.5 w-3.5 text-[#c89643]" />
+              Scores
+            </button>
+          </div>
+
+          <div className="font-num flex items-center justify-between border-t border-[#3b4240] pt-2 text-[10px] text-[#9e998b]">
+            <span>Dusk Shards</span>
+            <span className="font-bold text-[#e0b25c]">{shards.toLocaleString()}</span>
+          </div>
         </div>
       </div>
 
+      {/* Minimal keybind legend */}
       <p
-        className="text-center font-sans text-[11px] font-medium tracking-wide text-[#cfd5e6] sm:text-xs"
+        className="font-num text-center text-[10px] tracking-wide text-[#bdb8aa] sm:text-[11px]"
         style={{ textShadow: '0 2px 6px rgba(0,0,0,0.95)' }}
       >
         <span className="hidden sm:inline">
-          WASD Move · LMB Fire · RMB / F Molotov · E Ult · Q Swap · Space Dash · R Reload · Esc Pause
+          WASD Move · LMB Fire · F Molotov · C Turret · V Mine · E Ult · Q Swap · Space Dash · R Reload · Esc Pause
         </span>
-        <span className="sm:hidden">Twin-stick aim · Dash, Ult, Molotov & Reload controls</span>
+        <span className="sm:hidden">Twin-stick aim · Dash, Ult, Molotov, Turret & Mine controls</span>
       </p>
     </div>
   );

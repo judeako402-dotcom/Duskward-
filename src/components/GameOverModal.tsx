@@ -1,4 +1,4 @@
-import { Award, Trophy } from 'lucide-react';
+import { Award, Skull, Trophy } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { ACHIEVEMENT_MAP } from '../game/codex';
 import { getUpgradeIconDataUrl } from '../game/pixelArt';
@@ -39,62 +39,61 @@ export function GameOverModal({
   );
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0d1018]/80 px-4 py-6">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0f10]/84 px-4 py-6 backdrop-blur-[2px]">
       <div className="pixel-panel flex max-h-[92vh] w-full max-w-md flex-col items-center overflow-y-auto px-7 py-6 text-center">
-        <p className="mb-1 text-xs font-medium text-[#e04f3e]">
-          {hud.isNewBest && hud.score > 0 ? 'New Personal Best' : 'Area Overrun'}
-        </p>
-        <h2 className="font-pixel mb-4 text-2xl font-bold text-[#eef0f6]">Game Over</h2>
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#c9564b]">
+          <Skull className="h-3.5 w-3.5" />
+          <span>{hud.isNewBest && hud.score > 0 ? 'New Personal Best' : 'Area Overrun'}</span>
+        </div>
+        <h2 className="font-pixel mb-4 text-3xl font-extrabold tracking-wider text-[#ddd9cc] uppercase">
+          Game Over
+        </h2>
 
-        <div className="mb-4 grid w-full grid-cols-2 gap-3 border-y border-[#313850] py-3.5">
+        <div className="mb-4 grid w-full grid-cols-2 gap-3 border-y border-[#3b4240] py-3.5">
           <div className="text-left">
-            <div className="text-xs text-[#9aa3ba]">Score</div>
-            <div className="font-pixel text-base font-bold text-[#ffd166] tabular-nums">
+            <div className="text-[11px] text-[#9e998b]">Score</div>
+            <div className="font-num text-base font-bold text-[#e0b25c] tabular-nums">
               {hud.score.toLocaleString()}
             </div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-[#9aa3ba]">Wave Reached</div>
-            <div className="font-pixel text-base font-bold text-[#eef0f6] tabular-nums">
+            <div className="text-[11px] text-[#9e998b]">Wave Reached</div>
+            <div className="font-num text-base font-bold text-[#ddd9cc] tabular-nums">
               {hud.wave}
             </div>
           </div>
           <div className="text-left">
-            <div className="text-xs text-[#9aa3ba]">Zombies Defeated</div>
-            <div className="font-pixel text-sm font-bold text-[#eef0f6] tabular-nums">
+            <div className="text-[11px] text-[#9e998b]">Zombies Defeated</div>
+            <div className="font-num text-sm font-bold text-[#ddd9cc] tabular-nums">
               {hud.kills}
             </div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-[#9aa3ba]">Shards Earned</div>
-            <div className="font-pixel text-sm font-bold text-[#f5a623] tabular-nums">
+            <div className="text-[11px] text-[#9e998b]">Shards Earned</div>
+            <div className="font-num text-sm font-bold text-[#c89643] tabular-nums">
               +{hud.runShards} ({hud.totalShards})
             </div>
           </div>
         </div>
 
-        {/* Weapon & Perk Breakdown */}
-        {(hud.runWeapons.length > 0 || activePerks.length > 0 || hud.runAchievements.length > 0) ? (
-          <div className="mb-4 flex w-full flex-col gap-2.5 border-b border-[#313850] pb-4 text-left">
+        {hud.runWeapons.length > 0 || activePerks.length > 0 || hud.runAchievements.length > 0 ? (
+          <div className="mb-4 flex w-full flex-col gap-2.5 border-b border-[#3b4240] pb-4 text-left">
             {hud.runWeapons.length > 0 ? (
               <div className="flex flex-col gap-1.5">
-                <div className="text-[11px] font-medium text-[#8d97b0]">Weapons</div>
+                <div className="text-[11px] font-medium text-[#8a8679]">Weapons</div>
                 {hud.runWeapons.map((w) => (
-                  <div
-                    key={w.id}
-                    className="flex items-center justify-between gap-2 text-xs text-[#d6dbea]"
-                  >
+                  <div key={w.id} className="flex items-center justify-between gap-2 text-xs text-[#c8c3b5]">
                     <div className="flex min-w-0 items-center gap-2">
                       <img
                         src={getUpgradeIconDataUrl('weapon', w.id)}
                         alt={w.name}
                         className="pixelated h-3.5 w-auto shrink-0 object-contain"
                       />
-                      <span className={`truncate font-semibold ${w.evolved ? 'text-[#ffd166]' : ''}`}>
+                      <span className={`truncate font-semibold ${w.evolved ? 'text-[#e0b25c]' : ''}`}>
                         {w.evolved ? `★ ${w.name}` : w.name}
                       </span>
                     </div>
-                    <span className="font-pixel shrink-0 text-[10px] tabular-nums text-[#9aa3ba]">
+                    <span className="font-num shrink-0 text-[10px] font-bold tabular-nums text-[#9e998b]">
                       {w.kills} KO
                     </span>
                   </div>
@@ -103,14 +102,14 @@ export function GameOverModal({
             ) : null}
 
             {activePerks.length > 0 ? (
-              <div className="text-[11px] leading-relaxed text-[#9aa3ba]">
-                <span className="font-medium text-[#8d97b0]">Perks: </span>
+              <div className="text-[11px] leading-relaxed text-[#9e998b]">
+                <span className="font-medium text-[#8a8679]">Perks: </span>
                 {activePerks.map(([id, lv]) => `${PERKS[id].name}${lv > 1 ? ` ×${lv}` : ''}`).join(' · ')}
               </div>
             ) : null}
 
             {hud.runAchievements.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-[#7ce8da]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-[#7ec4bc]">
                 <Award className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {hud.runAchievements
@@ -132,22 +131,22 @@ export function GameOverModal({
               maxLength={14}
               placeholder="Your callsign"
               aria-label="Survivor callsign"
-              className="flex-1 border-2 border-[#434c69] bg-[#121622] px-3 py-2 text-sm font-medium text-[#eef0f6] placeholder-[#6c7691]"
+              className="ink-well flex-1 px-3 py-2 text-sm font-medium text-[#ddd9cc] placeholder-[#6e6b62]"
             />
             <button
               type="submit"
-              className="pixel-btn-primary font-pixel cursor-pointer px-4 py-2 text-xs font-bold whitespace-nowrap"
+              className="pixel-btn-primary font-pixel cursor-pointer px-5 py-2 text-sm font-extrabold tracking-wider uppercase whitespace-nowrap"
             >
               Save
             </button>
           </form>
         ) : (
-          <div className="mb-5 flex w-full items-center justify-between border border-[#3e5e54] bg-[#1b2b27] px-3.5 py-2.5 text-xs">
-            <span className="font-medium text-[#8ee3be]">Saved to local leaderboard.</span>
+          <div className="mb-5 flex w-full items-center justify-between rounded-[3px] border border-[#3f5e52] bg-[#1a2621] px-3.5 py-2.5 text-xs">
+            <span className="font-medium text-[#8ad1b0]">Saved to local leaderboard.</span>
             <button
               type="button"
               onClick={onOpenLeaderboard}
-              className="font-pixel cursor-pointer text-[11px] font-bold text-[#ffd166] underline-offset-2 hover:underline"
+              className="font-num cursor-pointer text-[11px] font-bold text-[#e0b25c] uppercase underline-offset-2 hover:underline"
             >
               View
             </button>
@@ -158,14 +157,14 @@ export function GameOverModal({
           <button
             type="button"
             onClick={onPlayAgain}
-            className="pixel-btn-primary font-pixel flex-1 cursor-pointer py-3 text-xs font-bold whitespace-nowrap"
+            className="pixel-btn-primary font-pixel flex-1 cursor-pointer py-2.5 text-base font-extrabold tracking-wider uppercase whitespace-nowrap"
           >
             Play Again
           </button>
           <button
             type="button"
             onClick={onOpenArmory}
-            className="pixel-btn-secondary font-pixel cursor-pointer px-3.5 py-3 text-xs font-bold whitespace-nowrap"
+            className="pixel-btn-secondary font-pixel cursor-pointer px-4 py-2.5 text-sm font-bold tracking-wider uppercase whitespace-nowrap"
           >
             Armory
           </button>
@@ -173,16 +172,16 @@ export function GameOverModal({
             type="button"
             onClick={onOpenLeaderboard}
             aria-label="Leaderboard"
-            className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center px-3.5 py-3 text-xs font-bold whitespace-nowrap"
+            className="pixel-btn-secondary flex cursor-pointer items-center justify-center px-3.5 py-2.5"
           >
-            <Trophy className="h-4 w-4 text-[#f5a623]" />
+            <Trophy className="h-4 w-4 text-[#c89643]" />
           </button>
         </div>
 
         <button
           type="button"
           onClick={onTitle}
-          className="mt-4 cursor-pointer text-xs font-medium text-[#9aa3ba] transition-colors hover:text-[#eef0f6]"
+          className="mt-4 cursor-pointer text-xs font-medium text-[#9e998b] transition-colors hover:text-[#ddd9cc]"
         >
           Return to Title
         </button>

@@ -27,10 +27,9 @@ import {
   loadLeaderboard,
   loadMetaProfile,
   loadMuted,
-  loadSelectedMap,
-  loadTouchMode,
+  loadTouchSettings,
   saveLeaderboardEntry,
-  saveTouchMode,
+  saveTouchSettings,
   selectSurvivorClass,
   unlockOrSelectStarter,
 } from './game/storage';
@@ -42,7 +41,7 @@ import type {
   MetaUpgradeId,
   PerkId,
   SurvivorClassId,
-  TouchMode,
+  TouchSettings,
   WeaponId,
 } from './game/types';
 import { PERKS } from './game/weapons';
@@ -106,6 +105,18 @@ const INITIAL_HUD: HudSnapshot = {
   stashesFound: 0,
   totalStashes: 4,
   killCamText: null,
+  turrets: 1,
+  maxTurrets: 2,
+  mines: 2,
+  maxMines: 3,
+  weatherKind: 'clear',
+  weatherLabel: null,
+  inShelter: false,
+  shoveReady: true,
+  shoveCooldownRatio: 1,
+  relics: [],
+  companionsCount: 0,
+  survivorsRescued: 0,
 };
 
 function detectTouchDevice(): boolean {
@@ -123,13 +134,12 @@ export default function App() {
   const [meta, setMeta] = useState<MetaProfile>(() => loadMetaProfile());
   const [hud, setHud] = useState<HudSnapshot>(() => ({
     ...INITIAL_HUD,
-    mapId: loadSelectedMap(),
     bestScore: getBestScore(),
     totalShards: loadMetaProfile().shards,
     muted: loadMuted(),
   }));
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => loadAudioSettings());
-  const [touchMode, setTouchMode] = useState<TouchMode>(() => loadTouchMode());
+  const [touchSettings, setTouchSettings] = useState<TouchSettings>(() => loadTouchSettings());
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => loadLeaderboard());
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -156,6 +166,7 @@ export default function App() {
       }
     });
     engineRef.current = engine;
+    engine.setTouchSettings(loadTouchSettings());
     engine.start();
 
     return () => {
@@ -200,9 +211,13 @@ export default function App() {
     setAudioSettings(gameAudio.getSettings());
   }, []);
 
-  const handleTouchModeChange = useCallback((mode: TouchMode) => {
-    setTouchMode(mode);
-    saveTouchMode(mode);
+  const handleTouchSettingsChange = useCallback((patch: Partial<TouchSettings>) => {
+    setTouchSettings((prev) => {
+      const next: TouchSettings = { ...prev, ...patch };
+      saveTouchSettings(next);
+      engineRef.current?.setTouchSettings(next);
+      return next;
+    });
   }, []);
 
   const handleSwapSlot = useCallback((slot: 0 | 1) => {
@@ -307,12 +322,24 @@ export default function App() {
     engineRef.current?.triggerMolotov();
   }, []);
 
+  const handleTouchTurret = useCallback(() => {
+    engineRef.current?.triggerTurret();
+  }, []);
+
+  const handleTouchMine = useCallback(() => {
+    engineRef.current?.triggerMine();
+  }, []);
+
   const handleTouchReload = useCallback(() => {
     engineRef.current?.triggerReload();
   }, []);
 
   const handleTouchUlt = useCallback(() => {
     engineRef.current?.triggerUltimate();
+  }, []);
+
+  const handleTouchShove = useCallback(() => {
+    engineRef.current?.triggerShove();
   }, []);
 
   const handleSkipCutscene = useCallback(() => {
@@ -324,7 +351,7 @@ export default function App() {
     hud.state === 'PLAYING' &&
     !overlayOpen &&
     !hud.cutscene &&
-    (touchMode === 'on' || (touchMode === 'auto' && isTouchDevice));
+    (touchSettings.mode === 'on' || (touchSettings.mode === 'auto' && isTouchDevice));
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#11141e]">
@@ -358,16 +385,24 @@ export default function App() {
       {showTouchControls ? (
         <TouchControls
           molotovs={hud.molotovs}
+          turrets={hud.turrets}
+          mines={hud.mines}
           dashReady={hud.dashReady}
+          shoveReady={hud.shoveReady}
           reloading={hud.reloading}
           canSwap={hud.slots[1] !== null}
           ultCharge={hud.ultCharge}
           ultReady={hud.ultReady}
           ultAccent={SURVIVOR_CLASS_MAP[hud.classId].accent}
+          size={touchSettings.size}
+          opacity={touchSettings.opacity}
           onMove={handleTouchMove}
           onAim={handleTouchAim}
           onDash={handleTouchDash}
+          onShove={handleTouchShove}
           onMolotov={handleTouchMolotov}
+          onTurret={handleTouchTurret}
+          onMine={handleTouchMine}
           onReload={handleTouchReload}
           onSwap={handleToggleSwap}
           onUlt={handleTouchUlt}
@@ -390,14 +425,14 @@ export default function App() {
           muted={hud.muted}
           sfxVolume={audioSettings.sfxVolume}
           ambienceVolume={audioSettings.ambienceVolume}
-          touchMode={touchMode}
+          touchSettings={touchSettings}
           onResume={handlePause}
           onRestart={handleStart}
           onOpenLeaderboard={handleOpenLeaderboard}
           onToggleMute={handleToggleMute}
           onSfxVolumeChange={handleSfxVolumeChange}
           onAmbienceVolumeChange={handleAmbienceVolumeChange}
-          onTouchModeChange={handleTouchModeChange}
+          onTouchSettingsChange={handleTouchSettingsChange}
           onTitle={handleTitle}
         />
       ) : null}
