@@ -75,6 +75,11 @@
   text-shadow: none;
 }
 
+.title-screen-heading {
+  color: #fff;
+  text-shadow: 0 2px 0 #26332f, 0 4px 10px rgba(12, 20, 17, 0.55);
+}
+
 /* Light veil keeps the dusk world visible behind interface surfaces. */
 .modal-backdrop {
   background-color: rgba(31, 40, 54, 0.14);
