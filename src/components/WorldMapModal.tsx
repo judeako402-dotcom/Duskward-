@@ -39,16 +39,16 @@ export function WorldMapModal({ map, onClose }: WorldMapModalProps) {
   const toPctY = (wy: number) => Math.max(2, Math.min(98, ((wy - worldMinY) / worldSpanY) * 100));
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0f10]/82 px-4 py-6 backdrop-blur-[2px]">
+    <div className="modal-backdrop fixed inset-0 z-30 flex items-center justify-center px-4 py-6">
       <div className="pixel-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 p-4 sm:p-6">
-        <div className="flex items-center justify-between gap-2 border-b border-[#3b4240] pb-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-white/12 pb-2.5">
           <div className="flex items-center gap-2">
-            <Compass className="h-4 w-4 text-[#c89643]" />
-            <h2 className="font-pixel text-lg font-bold tracking-wide text-[#ddd9cc] uppercase sm:text-xl">
+            <Compass className="h-4 w-4 text-[#e0b25c]" />
+            <h2 className="font-pixel ui-title text-lg font-bold tracking-wide uppercase sm:text-xl">
               Sector Map
             </h2>
-            <span className="font-num text-[10px] text-[#9e998b]">
-              · {chunks.length} sectors explored
+            <span className="font-num text-[10px] text-[#b2ada0]">
+              · {chunks.length} sectors explored · Tab / Esc
             </span>
           </div>
           <button
@@ -57,7 +57,7 @@ export function WorldMapModal({ map, onClose }: WorldMapModalProps) {
             className="pixel-btn-secondary flex h-8 w-8 cursor-pointer items-center justify-center"
             aria-label="Close map"
           >
-            <X className="h-4 w-4 text-[#ddd9cc]" />
+            <X className="h-4 w-4 text-[#f2efe4]" />
           </button>
         </div>
 

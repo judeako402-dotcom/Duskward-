@@ -15,6 +15,22 @@ export type WeaponId =
   | 'crossbow'
   | 'tesla';
 
+export type WeaponRarity = 'common' | 'uncommon' | 'rare' | 'epic';
+
+export interface WeaponRarityDef {
+  id: WeaponRarity;
+  label: string;
+  color: string;
+  damageMult: number;
+  magMult: number;
+  reserveMult: number;
+  reloadMult: number;
+  extraPierce: number;
+  extraBounce: number;
+  knockbackMult: number;
+  trait: string;
+}
+
 export type MeleeWeaponId = 'knife' | 'machete' | 'fire_axe' | 'chainsaw';
 
 export interface MeleeWeaponDef {
@@ -76,7 +92,7 @@ export interface RelicDef {
   accent: string;
 }
 
-export type PickupKind = 'medkit' | 'overdrive' | 'relic' | 'molotov' | 'shard';
+export type PickupKind = 'medkit' | 'overdrive' | 'relic' | 'molotov' | 'shard' | 'ammo' | 'weapon_drop';
 
 export type MetaUpgradeId =
   | 'vitality'
@@ -142,9 +158,10 @@ export interface WeaponSlotHud {
   tier: number;
   ammo: number;
   maxAmmo: number;
+  reserveAmmo: number;
   reloading: boolean;
-  empowered: boolean;
   evolved?: boolean;
+  rarity?: WeaponRarity;
 }
 
 export interface UpgradeChoice {
@@ -159,6 +176,8 @@ export interface UpgradeChoice {
   level?: number;
   maxLevel?: number;
   synergyHint?: string;
+  gilded?: boolean;
+  bonusTag?: string;
 }
 
 export type AchievementId =
@@ -265,17 +284,17 @@ export interface HudSnapshot {
   maxHp: number;
   ammo: number;
   maxAmmo: number;
+  reserveAmmo: number;
+  unarmed: boolean;
   reloading: boolean;
   reloadProgress: number;
-  activeReloadWindow: [number, number] | null;
-  activeReloadFailed: boolean;
-  empoweredMag: boolean;
   dashReady: boolean;
   dashCooldownRatio: number;
-  weaponId: WeaponId;
+  weaponId: WeaponId | null;
   weaponName: string;
   weaponTier: number;
-  slots: [WeaponSlotHud, WeaponSlotHud | null];
+  weaponRarity?: WeaponRarity;
+  slots: [WeaponSlotHud | null, WeaponSlotHud | null];
   activeSlot: 0 | 1;
   molotovs: number;
   maxMolotovs: number;
@@ -283,6 +302,10 @@ export interface HudSnapshot {
   score: number;
   bestScore: number;
   wave: number;
+  waveKills: number;
+  waveKillTarget: number;
+  waveThreat: number;
+  waveMutationTier: number;
   enemiesRemaining: number;
   kills: number;
   combo: number;

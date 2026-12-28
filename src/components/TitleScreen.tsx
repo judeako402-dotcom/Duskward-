@@ -1,5 +1,5 @@
-import { BookOpen, Shield, Skull, Trophy, Volume2, VolumeX } from 'lucide-react';
-import { useEffect } from 'react';
+import { BookOpen, Keyboard, Shield, Skull, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { getPickupIconDataUrl } from '../game/pixelArt';
 
 interface TitleScreenProps {
@@ -13,6 +13,21 @@ interface TitleScreenProps {
   onToggleMute: () => void;
 }
 
+const KEYBINDS: Array<[string, string]> = [
+  ['WASD', 'Move'],
+  ['LMB', 'Fire'],
+  ['T', 'Shove / Melee'],
+  ['Space', 'Dash'],
+  ['R', 'Reload'],
+  ['Q', 'Swap Slot'],
+  ['F', 'Molotov'],
+  ['X', 'Decoy Flare'],
+  ['C / V', 'Turret / Mine'],
+  ['E', 'Ultimate'],
+  ['G', 'Squad Order'],
+  ['Tab', 'Sector Map'],
+];
+
 export function TitleScreen({
   bestScore,
   shards,
@@ -23,6 +38,8 @@ export function TitleScreen({
   onOpenLeaderboard,
   onToggleMute,
 }: TitleScreenProps) {
+  const [showControls, setShowControls] = useState(false);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Enter' || e.code === 'Space') {
@@ -37,21 +54,21 @@ export function TitleScreen({
   const shardIcon = getPickupIconDataUrl('shard');
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-4 py-5 sm:px-6 sm:py-7">
-      {/* Top Bar: Best / Shards pill-free plaque on Left, Mute on Right (Image 3 layout) */}
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between bg-[#0a0d10]/28 px-4 py-5 sm:px-6 sm:py-7">
+      {/* Top Bar: Compact translucent stat strip & audio toggle */}
       <div className="flex w-full max-w-6xl items-center justify-between gap-2">
         <div className="pixel-panel-hud flex items-center gap-3 px-3 py-1.5">
           <div className="flex items-center gap-1.5">
-            <Trophy className="h-3.5 w-3.5 text-[#c89643]" />
-            <span className="font-num text-[10px] font-bold tracking-wider text-[#9e998b] uppercase">Best</span>
-            <span className="font-num text-xs font-bold text-[#ddd9cc] tabular-nums">
+            <Trophy className="h-3.5 w-3.5 text-[#e0b25c]" />
+            <span className="font-num text-[10px] font-semibold tracking-wider text-[#b2ada0] uppercase">Best</span>
+            <span className="font-num text-xs font-bold text-[#f2efe4] tabular-nums">
               {bestScore.toLocaleString()}
             </span>
           </div>
-          <span className="h-3.5 w-px bg-[#3b4240]" />
-          <div className="flex items-center gap-1">
+          <span className="h-3.5 w-px bg-white/14" />
+          <div className="flex items-center gap-1.5">
             <img src={shardIcon} alt="Shards" className="pixelated h-3.5 w-3.5" />
-            <span className="font-num text-xs font-bold text-[#e0b25c] tabular-nums">
+            <span className="font-num text-xs font-bold text-[#e8bc68] tabular-nums">
               {shards.toLocaleString()}
             </span>
           </div>
@@ -64,39 +81,34 @@ export function TitleScreen({
           className="pixel-btn-secondary pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center"
         >
           {muted ? (
-            <VolumeX className="h-4 w-4 text-[#9e998b]" />
+            <VolumeX className="h-4 w-4 text-[#a8a498]" />
           ) : (
-            <Volume2 className="h-4 w-4 text-[#c89643]" />
+            <Volume2 className="h-4 w-4 text-[#e0b25c]" />
           )}
         </button>
       </div>
 
-      {/* Center Weathered Command Menu with Restored Original Silkscreen Headline */}
-      <div className="flex w-full max-w-lg flex-col items-center text-center">
-        <div className="mb-2 flex items-center gap-3 text-[#9e998b]">
-          <span className="h-[1.5px] w-12 bg-[#565c5a]" />
-          <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#c89643] bg-[#1a1d1f]/90 shadow-lg">
-            <Skull className="h-5 w-5 text-[#ddd9cc]" />
+      {/* Center Solid Title + Translucent Command Stack */}
+      <div className="flex w-full max-w-md flex-col items-center text-center">
+        <div className="mb-2.5 flex items-center gap-3">
+          <span className="h-px w-10 bg-white/25" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e0b25c]/70 bg-[#14181c]/75">
+            <Skull className="h-4.5 w-4.5 text-[#f2efe4]" />
           </div>
-          <span className="h-[1.5px] w-12 bg-[#565c5a]" />
+          <span className="h-px w-10 bg-white/25" />
         </div>
 
-        <h1
-          className="font-pixel text-[clamp(2.5rem,7.2vw,4.35rem)] leading-[0.95] font-bold tracking-[-0.02em] text-[#e6e1d3] uppercase"
-          style={{
-            textShadow: '0 4px 0 #101215, 0 8px 26px rgba(0,0,0,0.88)',
-          }}
-        >
+        <h1 className="font-pixel ui-title text-[clamp(2.65rem,7.5vw,4.6rem)] leading-[0.94] font-bold tracking-[-0.02em] uppercase">
           Duskward
         </h1>
 
-        <div className="mt-2.5 h-[3px] w-52 bg-gradient-to-r from-transparent via-[#c89643] to-transparent" />
+        <div className="mt-2.5 h-[2px] w-44 bg-gradient-to-r from-transparent via-[#e0b25c] to-transparent" />
 
         <p
-          className="mt-3 mb-6 max-w-sm text-xs font-medium tracking-wide text-[#e0dcd0] sm:text-sm"
-          style={{ textShadow: '0 2px 8px rgba(0,0,0,0.95)' }}
+          className="mt-2.5 mb-5 text-xs font-medium tracking-wide text-[#ece8dc] sm:text-sm"
+          style={{ textShadow: '0 2px 10px rgba(0,0,0,0.85)' }}
         >
-          Endless survival · Four sprawling biomes
+          Scavenge weapons · Survive escalating waves
         </p>
 
         <div className="pixel-panel pointer-events-auto flex w-full max-w-sm flex-col gap-2.5 p-4">
@@ -114,37 +126,53 @@ export function TitleScreen({
               onClick={onOpenArmory}
               className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-1 py-2.5 text-[11px] font-bold tracking-tight uppercase whitespace-nowrap"
             >
-              <Shield className="h-3.5 w-3.5 shrink-0 text-[#c89643]" />
+              <Shield className="h-3.5 w-3.5 shrink-0 text-[#e0b25c]" />
               Armory
-            </button>
-            <button
-              type="button"
-              onClick={onOpenGuide}
-              className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-1 py-2.5 text-[11px] font-bold tracking-tight uppercase whitespace-nowrap"
-            >
-              <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#5c9c94]" />
-              Guide
             </button>
             <button
               type="button"
               onClick={onOpenLeaderboard}
               className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-1 py-2.5 text-[11px] font-bold tracking-tight uppercase whitespace-nowrap"
             >
-              <Trophy className="h-3.5 w-3.5 shrink-0 text-[#c89643]" />
+              <Trophy className="h-3.5 w-3.5 shrink-0 text-[#e0b25c]" />
               Scores
             </button>
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="pixel-btn-secondary font-pixel flex cursor-pointer items-center justify-center gap-1 py-2.5 text-[11px] font-bold tracking-tight uppercase whitespace-nowrap"
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#69b8ae]" />
+              Guide
+            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowControls((v) => !v)}
+            className="font-num mt-0.5 flex cursor-pointer items-center justify-center gap-1.5 rounded-[4px] border border-white/10 bg-white/[0.03] py-1.5 text-[10px] font-semibold tracking-wider text-[#b9b4a6] uppercase transition-colors hover:border-white/20 hover:text-[#f2efe4]"
+          >
+            <Keyboard className="h-3 w-3 text-[#e0b25c]" />
+            {showControls ? 'Hide Controls' : 'Controls'}
+          </button>
+
+          {showControls ? (
+            <div className="ink-well grid grid-cols-2 gap-x-3 gap-y-1.5 p-2.5 text-left">
+              {KEYBINDS.map(([key, action]) => (
+                <div key={key} className="flex items-center justify-between gap-2 text-[10px]">
+                  <span className="font-num font-bold text-[#e8bc68]">{key}</span>
+                  <span className="truncate text-[#c8c3b5]">{action}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {/* Slim Keybind Strip */}
-      <div className="pixel-panel-hud px-3.5 py-1.5">
-        <p className="font-num text-center text-[10px] tracking-wide text-[#cbc6b8]">
-          <span className="hidden sm:inline">
-            WASD Move · LMB Fire · T Shove · F Molotov · X Flare · C Turret · V Mine · E Ult · G Squad · Tab Map · Q Swap · Space Dash · R Reload
-          </span>
-          <span className="sm:hidden">Twin-stick aim · Dash, Shove, Ult, Molotov, Turret & Mine</span>
-        </p>
+      {/* Uncluttered bottom hint */}
+      <div className="font-num text-[10px] tracking-wider text-[#d8d4c8]/85 uppercase" style={{ textShadow: '0 1px 6px rgba(0,0,0,0.85)' }}>
+        <span className="hidden sm:inline">Press Enter or Space to start</span>
+        <span className="sm:hidden">Tap Play to start</span>
       </div>
     </div>
   );

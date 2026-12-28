@@ -15,7 +15,7 @@ import {
 } from './chunks';
 import { ACHIEVEMENT_MAP } from './codex';
 import { MAP_DEFS } from './maps';
-import { getWaveMutation, SURVIVOR_CLASS_MAP } from './meta';
+import { getArmoryScavengeBonuses, getWaveMutation, SURVIVOR_CLASS_MAP } from './meta';
 import {
   ARENA_H,
   ARENA_W,
@@ -60,24 +60,156 @@ import type {
   TouchSettings,
   UpgradeChoice,
   WeaponId,
+  WeaponRarity,
   WeaponSlotHud,
   WeatherKind,
   WorldMapSnapshot,
 } from './types';
-import { generateUpgradeChoices, MELEE_WEAPONS, RELICS, WEAPON_EVOLUTIONS, WEAPONS } from './weapons';
+import {
+  generateUpgradeChoices,
+  MELEE_WEAPONS,
+  pickScavengeWeaponId,
+  RELICS,
+  rollWeaponRarity,
+  WEAPON_AMMO_PACKS,
+  WEAPON_EVOLUTIONS,
+  WEAPON_RARITIES,
+  WEAPONS,
+} from './weapons';
 
 interface WeaponSlotState {
   id: WeaponId;
   tier: number;
+  rarity: WeaponRarity;
   ammo: number;
+  reserveAmmo: number;
   reloadTimer: number;
   reloadTotal: number;
-  empowered: boolean;
-  activeReloadFailed: boolean;
-  windowStart: number;
-  windowEnd: number;
   evolved: boolean;
   kills: number;
+  epicLeechKills?: number;
+}
+
+interface LootContainer {
+  id: string;
+  chunkKey: string;
+  kind: 'locker' | 'shelf';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opened: boolean;
+  progress: number;
+  hitFlash: number;
+}
+
+interface Crow {
+  id: string;
+  chunkKey: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  state: 'perched' | 'flying';
+  phase: number;
+  peckTimer: number;
+  wingPhase: number;
+}
+
+interface VolatileBurst {
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  maxTimer: number;
+}
+
+interface RevealCache {
+  x: number;
+  y: number;
+  accent: string;
+  label: string;
+  timer: number;
+  duration: number;
+  stage: number; // 0 = shake/glint, 1 = latch pop, 2 = suspense beat, 3 = burst
+  rare: boolean;
+  onBurst: () => void;
+}
+
+interface OilSlick {
+  id: string;
+  chunkKey: string;
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+  burning: boolean;
+  burnTimer: number;
+  burnTick: number;
+  spreadTimer: number;
+  spreadDone: boolean;
+  life: number; // -1 = permanent chunk slick, >0 = temporary spill
+}
+
+interface VendingMachine {
+  id: string;
+  chunkKey: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  theme: 'soda' | 'med' | 'ammo';
+  opened: boolean;
+  hitFlash: number;
+  progress: number;
+}
+
+interface BoardedWindow {
+  id: string;
+  chunkKey: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  planks: number; // 0 = breached (zombies emerge!), 1..3 = boarded
+  maxPlanks: number;
+  breachTick: number;
+  spawnCooldown: number;
+  hitFlash: number;
+}
+
+interface BreakerBox {
+  id: string;
+  chunkKey: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hitFlash: number;
+  toggleCooldown: number;
+}
+
+interface Workbench {
+  id: string;
+  chunkKey: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  usesLeft: number;
+  hitFlash: number;
+  useCooldown: number;
+}
+
+interface EscapeGrate {
+  id: string;
+  chunkKey: string;
+  pairId: string;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  label: string;
 }
 
 interface TrainEvent {
@@ -195,7 +327,7 @@ interface Player {
   muzzleFlash: number;
   squashX: number;
   squashY: number;
-  slots: [WeaponSlotState, WeaponSlotState | null];
+  slots: [WeaponSlotState | null, WeaponSlotState | null];
   activeSlot: 0 | 1;
   fireTimer: number;
   overdriveTimer: number;
@@ -260,6 +392,9 @@ interface Enemy {
   stalkerPhaseTimer: number;
   isElite?: boolean;
   wallSplatCooldown?: number;
+  isWaveEnemy?: boolean;
+  mutationTier?: number;
+  districtVariant?: 'warden_scout' | 'rail_runner' | 'rooftop_roofer' | 'mist_revenant';
 }
 
 interface Companion {
@@ -396,7 +531,6 @@ interface Projectile {
   hitIds: Set<number>;
   isBeam?: boolean;
   isFlame?: boolean;
-  empowered?: boolean;
   weaponId?: WeaponId;
   explosiveRadius?: number;
   siphonBonus?: number;
@@ -512,6 +646,9 @@ interface Pickup {
   kind: PickupKind;
   life: number;
   bobPhase: number;
+  weaponId?: WeaponId;
+  rarity?: WeaponRarity;
+  amount?: number;
 }
 
 interface LeafParticle {
@@ -620,6 +757,24 @@ export class DuskwardEngine {
   private rerollsLeft = 2;
   private banishesLeft = 2;
   private banishedUpgradeKeys: string[] = [];
+  private lootContainers: LootContainer[] = [];
+  private openedLockerIds = new Set<string>();
+  private crows: Crow[] = [];
+  private roofAlphas = new Map<string, number>();
+  private volatileBursts: VolatileBurst[] = [];
+  private revealCaches: RevealCache[] = [];
+  private oilSlicks: OilSlick[] = [];
+  private vendingMachines: VendingMachine[] = [];
+  private poppedVendingIds = new Set<string>();
+  private heartbeatTimer = 0;
+  private boardedWindows: BoardedWindow[] = [];
+  private breakerBoxes: BreakerBox[] = [];
+  private workbenches: Workbench[] = [];
+  private escapeGrates: EscapeGrate[] = [];
+  private powerOn = true;
+  private escapeCooldown = 0;
+  private windowPlankStates = new Map<string, number>();
+  private workbenchUses = new Map<string, number>();
 
   private viewW = 1280;
   private viewH = 720;
@@ -671,6 +826,15 @@ export class DuskwardEngine {
   private activeMutation: MutationDef | null = null;
   private waveQueue: SpawnEntry[] = [];
   private waveClearDelay = 0;
+  private waveKills = 0;
+  private waveKillTarget = 12;
+  private waveThreat = 0;
+  private waveThreatDuration = 56;
+  private waveMutationTier = 0;
+  private waveAdvancing = false;
+  private lastKillTime = 0;
+  private dryFireCooldown = 0;
+  private lootedChunkKeys = new Set<string>();
   private waveBannerText = '';
   private waveBannerSub = '';
   private waveBannerTimer = 0;
@@ -690,7 +854,6 @@ export class DuskwardEngine {
   private toastTimer = 0;
   private nextToastId = 1;
   private runMolotovKills = 0;
-  private runActiveReloads = 0;
   private evolutionsEarned: string[] = [];
   private currentExplosionKills = 0;
   private inExplosion = false;
@@ -912,9 +1075,13 @@ export class DuskwardEngine {
       this.spawnRing(p.x, p.y, 190, '#f5b841', 0.55, 3.5);
       this.spawnBurst(p.x, p.y, 18, '#ffd166', 180, 0.4, 2.5);
       const slot = this.getActiveSlot();
-      slot.ammo = this.getMaxAmmoForSlot(slot);
-      slot.reloadTimer = 0;
-      slot.empowered = true;
+      if (slot) {
+        const needed = Math.max(0, this.getMaxAmmoForSlot(slot) - slot.ammo);
+        const take = Math.min(needed, slot.reserveAmmo);
+        slot.ammo += take;
+        slot.reserveAmmo -= take;
+        slot.reloadTimer = 0;
+      }
     } else {
       // Pyro: Inferno Ring — huge blazing circle of fire pools
       const ringR = 96;
@@ -940,22 +1107,29 @@ export class DuskwardEngine {
     this.emitHud(true);
   }
 
-  private createWeaponSlot(id: WeaponId, tier = 1): WeaponSlotState {
+  private getMaxReserveForSlot(slot: WeaponSlotState): number {
+    const base = WEAPON_AMMO_PACKS[slot.id].maxReserve;
+    const rarityMult = WEAPON_RARITIES[slot.rarity ?? 'common'].reserveMult;
+    const armoryMult = getArmoryScavengeBonuses(this.meta).ammoMult;
+    return Math.round(base * rarityMult * armoryMult);
+  }
+
+  private createWeaponSlot(id: WeaponId, tier = 1, rarity: WeaponRarity = 'common'): WeaponSlotState {
     const def = WEAPONS[id];
-    const handBonus = this.meta.upgrades.hands ?? 0;
-    const halfWin = 0.095 + handBonus * 0.015;
+    const pack = WEAPON_AMMO_PACKS[id];
+    const rDef = WEAPON_RARITIES[rarity];
+    const armoryMult = getArmoryScavengeBonuses(this.meta).ammoMult;
     return {
       id,
       tier,
-      ammo: def.magSize,
+      rarity,
+      ammo: Math.round(def.magSize * rDef.magMult),
+      reserveAmmo: Math.round(pack.startReserve * rDef.reserveMult * armoryMult),
       reloadTimer: 0,
-      reloadTotal: def.reloadTime,
-      empowered: false,
-      activeReloadFailed: false,
-      windowStart: 0.54 - halfWin,
-      windowEnd: 0.54 + halfWin,
+      reloadTotal: Math.max(0.24, def.reloadTime * rDef.reloadMult),
       evolved: false,
       kills: 0,
+      epicLeechKills: 0,
     };
   }
 
@@ -1130,10 +1304,40 @@ export class DuskwardEngine {
       this.spawnRoamingZombiesForChunk(chunk);
     }
 
+    // Scatter scavenge weapons & finite ammo inside open building interiors (scarcer firearms!)
+    if (this.state === 'PLAYING' && !this.lootedChunkKeys.has(chunk.key)) {
+      this.lootedChunkKeys.add(chunk.key);
+      for (const iz of chunk.interiorZones) {
+        if (Math.random() < 0.62) {
+          const wx = iz.x + 26 + Math.random() * Math.max(12, iz.w - 52);
+          const wy = iz.y + 34 + Math.random() * Math.max(12, iz.h - 48);
+          if (Math.random() < 0.24) {
+            this.spawnPickup(wx, wy, 'weapon_drop', pickScavengeWeaponId(this.wave));
+          } else {
+            this.spawnPickup(wx, wy, 'ammo');
+          }
+        }
+      }
+      const extraDrops = 2 + Math.floor(Math.random() * 2);
+      for (let li = 0; li < extraDrops; li++) {
+        for (let tries = 0; tries < 10; tries++) {
+          const lx = chunk.originX + 90 + Math.random() * (CHUNK_W - 180);
+          const ly = chunk.originY + 90 + Math.random() * (CHUNK_H - 180);
+          if (chunk.obstacles.some((o) => lx > o.x - 18 && lx < o.x + o.w + 18 && ly > o.y - 18 && ly < o.y + o.h + 18)) continue;
+          if (li === 0 && Math.random() < 0.26) {
+            this.spawnPickup(lx, ly, 'weapon_drop', pickScavengeWeaponId(this.wave));
+          } else {
+            this.spawnPickup(lx, ly, Math.random() < 0.72 ? 'ammo' : 'medkit');
+          }
+          break;
+        }
+      }
+    }
+
     // Track explored chunks for Sector Map (M / Tab)
     this.discoveredChunks.set(chunk.key, { cx: chunk.cx, cy: chunk.cy, biome: chunk.biome });
 
-    // Deterministic chunk environmental traps: Alarm Cars, Puddles, Swaying Trees & Holdout Beacons
+    // Deterministic chunk environmental traps: Alarm Cars, Puddles, Oil Slicks, Vending Machines & Holdout Beacons
     const cHash = Math.abs(Math.imul(chunk.cx * 1597334677 ^ chunk.cy * 3812015801 ^ this.worldSeed, 2654435761));
     if (chunk.biome !== 'subway') {
       const carColors = ['#6b423b', '#3f5466', '#615e4b', '#4d4757'];
@@ -1186,6 +1390,156 @@ export class DuskwardEngine {
       }
     }
 
+    // 2 flammable oil slicks per chunk (shoot, spark, molotov, or Tesla to trigger chain ignition!)
+    for (let oi = 0; oi < 2; oi++) {
+      const oId = `oil_${chunk.cx}_${chunk.cy}_${oi}`;
+      if (this.oilSlicks.some((ol) => ol.id === oId)) continue;
+      const oSeed = Math.abs(Math.imul(cHash + oi * 1777 + 313, 3266489917));
+      const ox = chunk.originX + CHUNK_WALL_T + 150 + (oSeed % (CHUNK_W - CHUNK_WALL_T * 2 - 300));
+      const oy = chunk.originY + CHUNK_WALL_T + 125 + (((oSeed >>> 7) % (CHUNK_H - CHUNK_WALL_T * 2 - 250)));
+      if (!chunk.obstacles.some((o) => ox > o.x - 26 && ox < o.x + o.w + 26 && oy > o.y - 20 && oy < o.y + o.h + 20)) {
+        this.oilSlicks.push({
+          id: oId,
+          chunkKey: chunk.key,
+          x: ox,
+          y: oy,
+          rx: 26 + (oSeed % 16),
+          ry: 15 + ((oSeed >>> 4) % 9),
+          burning: false,
+          burnTimer: 0,
+          burnTick: 0,
+          spreadTimer: 0,
+          spreadDone: false,
+          life: -1,
+        });
+      }
+    }
+
+    // Interactive Vending Machine beside storefront bays (shoot or shove to crack open!)
+    const themes: Array<'soda' | 'med' | 'ammo'> = ['soda', 'ammo', 'med'];
+    if (chunk.interiorZones.length > 0) {
+      const iz = chunk.interiorZones[0];
+      const vId = `vend_${chunk.cx}_${chunk.cy}_0`;
+      if (!this.vendingMachines.some((vm) => vm.id === vId)) {
+        const vx = iz.x + iz.w - 28;
+        const vy = iz.y + 12;
+        this.vendingMachines.push({
+          id: vId,
+          chunkKey: chunk.key,
+          x: vx,
+          y: vy,
+          w: 20,
+          h: 26,
+          theme: themes[cHash % themes.length],
+          opened: this.poppedVendingIds.has(vId),
+          hitFlash: 0,
+          progress: 0,
+        });
+      }
+    } else if (chunk.biome !== 'cemetery') {
+      const vId = `vend_${chunk.cx}_${chunk.cy}_0`;
+      if (!this.vendingMachines.some((vm) => vm.id === vId)) {
+        const vx = chunk.originX + CHUNK_WALL_T + 110 + (cHash % 3) * 240;
+        const vy = chunk.originY + CHUNK_WALL_T + 68;
+        if (!chunk.obstacles.some((o) => vx + 22 > o.x - 10 && vx < o.x + o.w + 10 && vy + 28 > o.y - 10 && vy < o.y + o.h + 10)) {
+          this.vendingMachines.push({
+            id: vId,
+            chunkKey: chunk.key,
+            x: vx,
+            y: vy,
+            w: 20,
+            h: 26,
+            theme: themes[cHash % themes.length],
+            opened: this.poppedVendingIds.has(vId),
+            hitFlash: 0,
+            progress: 0,
+          });
+        }
+      }
+    }
+
+    // Story Landmarks per Chunk: Boarded Windows, Power Breaker Box, Salvage Workbench & Linked Escape Grates
+    if (chunk.interiorZones.length > 0) {
+      const iz = chunk.interiorZones[0];
+      // Destructible boarded window on front wall of storefront
+      const bwId = `win_${chunk.cx}_${chunk.cy}_0`;
+      if (!this.boardedWindows.some((bw) => bw.id === bwId)) {
+        const savedPlanks = this.windowPlankStates.get(bwId);
+        this.boardedWindows.push({
+          id: bwId,
+          chunkKey: chunk.key,
+          x: iz.x + 12,
+          y: iz.y + iz.h - 10,
+          w: 36,
+          h: 12,
+          planks: savedPlanks !== undefined ? savedPlanks : 3,
+          maxPlanks: 3,
+          breachTick: 3.5 + (cHash % 4),
+          spawnCooldown: 5.5,
+          hitFlash: 0,
+        });
+      }
+      // Salvage Workbench tucked inside the storefront corner
+      const wbId = `wb_${chunk.cx}_${chunk.cy}_0`;
+      if (!this.workbenches.some((wb) => wb.id === wbId)) {
+        const savedUses = this.workbenchUses.get(wbId);
+        this.workbenches.push({
+          id: wbId,
+          chunkKey: chunk.key,
+          x: iz.x + 10,
+          y: iz.y + 12,
+          w: 32,
+          h: 16,
+          usesLeft: savedUses !== undefined ? savedUses : 3,
+          hitFlash: 0,
+          useCooldown: 0,
+        });
+      }
+    }
+
+    // Power Breaker Box (toggles streetlamps ON/BLACKOUT for the whole block!)
+    const brId = `brk_${chunk.cx}_${chunk.cy}_0`;
+    if (!this.breakerBoxes.some((br) => br.id === brId)) {
+      const bx =
+        chunk.interiorZones.length > 0
+          ? chunk.interiorZones[0].x - 24
+          : chunk.originX + CHUNK_WALL_T + 88 + (cHash % 2) * 140;
+      const by =
+        chunk.interiorZones.length > 0
+          ? chunk.interiorZones[0].y + 18
+          : chunk.originY + CHUNK_WALL_T + 56;
+      if (
+        bx > chunk.originX + 40 &&
+        !chunk.obstacles.some((o) => bx + 18 > o.x - 6 && bx < o.x + o.w + 6 && by + 22 > o.y - 6 && by < o.y + o.h + 6)
+      ) {
+        this.breakerBoxes.push({
+          id: brId,
+          chunkKey: chunk.key,
+          x: bx,
+          y: by,
+          w: 16,
+          h: 22,
+          hitFlash: 0,
+          toggleCooldown: 0,
+        });
+      }
+    }
+
+    // Linked Pair of Sewer Grates / Rooftop Escape Hatches across the sector!
+    const gIdA = `grate_${chunk.cx}_${chunk.cy}_a`;
+    const gIdB = `grate_${chunk.cx}_${chunk.cy}_b`;
+    if (!this.escapeGrates.some((g) => g.id === gIdA)) {
+      const ax = chunk.originX + CHUNK_WALL_T + 110;
+      const ay = chunk.originY + CHUNK_H - CHUNK_WALL_T - 110;
+      const bx = chunk.originX + CHUNK_W - CHUNK_WALL_T - 110;
+      const by = chunk.originY + CHUNK_WALL_T + 120;
+      const label = chunk.biome === 'rooftop' ? 'HATCH' : 'SEWER';
+      this.escapeGrates.push(
+        { id: gIdA, chunkKey: chunk.key, pairId: gIdB, x: ax, y: ay, targetX: bx, targetY: by, label },
+        { id: gIdB, chunkKey: chunk.key, pairId: gIdA, x: bx, y: by, targetX: ax, targetY: ay, label }
+      );
+    }
+
     // Swaying wind-reactive trees in Town Square & Cemetery
     if (chunk.biome === 'square' || chunk.biome === 'cemetery') {
       const tCount = chunk.biome === 'cemetery' ? 3 : 2;
@@ -1231,6 +1585,52 @@ export class DuskwardEngine {
         });
       }
     }
+
+    // Lootable lockers & shelves inside every open interior across all biomes
+    for (const ls of chunk.lockerSpots) {
+      if (this.lootContainers.some((c) => c.id === ls.id)) continue;
+      this.lootContainers.push({
+        id: ls.id,
+        chunkKey: chunk.key,
+        kind: ls.kind,
+        x: ls.x,
+        y: ls.y,
+        w: ls.w,
+        h: ls.h,
+        opened: this.openedLockerIds.has(ls.id),
+        progress: 0,
+        hitFlash: 0,
+      });
+    }
+
+    // Ambient perched crows in non-subway biomes
+    if (chunk.biome !== 'subway') {
+      const crowCount = 2 + (cHash % 2);
+      for (let ci = 0; ci < crowCount; ci++) {
+        const crId = `crow_${chunk.cx}_${chunk.cy}_${ci}`;
+        if (this.crows.some((cr) => cr.id === crId)) continue;
+        const crSeed = Math.abs(Math.imul(cHash + ci * 733, 2654435761));
+        const crx = chunk.originX + 90 + (crSeed % (CHUNK_W - 180));
+        const cry = chunk.originY + 90 + ((crSeed >>> 8) % (CHUNK_H - 180));
+        const blocked = chunk.obstacles.some(
+          (o) => crx > o.x - 16 && crx < o.x + o.w + 16 && cry > o.y - 16 && cry < o.y + o.h + 16
+        );
+        if (!blocked) {
+          this.crows.push({
+            id: crId,
+            chunkKey: chunk.key,
+            x: crx,
+            y: cry,
+            vx: 0,
+            vy: 0,
+            state: 'perched',
+            phase: (crSeed % 100) * 0.06,
+            peckTimer: 0.8 + (crSeed % 20) * 0.14,
+            wingPhase: 0,
+          });
+        }
+      }
+    }
   }
 
   private spawnRoamingZombiesForChunk(chunk: ChunkData): void {
@@ -1240,13 +1640,15 @@ export class DuskwardEngine {
     this.roamingChunkKeys.add(chunk.key);
 
     const isOriginChunk = chunk.cx === 0 && chunk.cy === 0;
-    const count = isOriginChunk ? 3 : 4 + Math.floor(Math.random() * 3);
+    const count = isOriginChunk ? (this.wave <= 1 ? 2 : 3) : 4 + Math.floor(Math.random() * 3);
     const pool: EnemyKind[] =
       this.wave >= 3
         ? ['shambler', 'shambler', 'runner', 'riot', 'stalker', 'spitter']
         : this.wave >= 2
           ? ['shambler', 'shambler', 'runner', 'riot']
-          : ['shambler', 'shambler', 'shambler', 'runner'];
+          : isOriginChunk
+            ? ['shambler']
+            : ['shambler', 'shambler', 'shambler', 'runner'];
 
     for (let i = 0; i < count; i++) {
       const kind = pool[Math.floor(Math.random() * pool.length)];
@@ -1317,12 +1719,8 @@ export class DuskwardEngine {
     this.meta = loadMetaProfile();
     this.classId = this.meta.selectedClass ?? 'vanguard';
     const classDef = SURVIVOR_CLASS_MAP[this.classId];
-    const starterId = this.meta.unlockedWeapons.includes(this.meta.selectedStarter)
-      ? this.meta.selectedStarter
-      : 'pistol';
     const maxHp = 100 + (this.meta.upgrades.vitality ?? 0) * 15 + classDef.hpBonus;
     const maxMolotovs = 2 + (this.meta.upgrades.satchel ?? 0) + (this.classId === 'pyro' ? 1 : 0);
-    const slot0 = this.createWeaponSlot(starterId, 1);
 
     const spawn = this.pickRandomWorldSpawn();
     this.mapId = spawn.biome;
@@ -1347,7 +1745,8 @@ export class DuskwardEngine {
       muzzleFlash: 0,
       squashX: 1,
       squashY: 1,
-      slots: [slot0, null],
+      // Player spawns truly unarmed and must scavenge weapons & ammo!
+      slots: [null, null],
       activeSlot: 0,
       fireTimer: 0,
       overdriveTimer: 0,
@@ -1486,6 +1885,15 @@ export class DuskwardEngine {
     this.waveBonus = 0;
     this.upgradeChoices = [];
     this.waveClearDelay = 0;
+    this.waveKills = 0;
+    this.waveKillTarget = 12;
+    this.waveThreat = 0;
+    this.waveThreatDuration = 56;
+    this.waveMutationTier = 0;
+    this.waveAdvancing = false;
+    this.lastKillTime = 0;
+    this.dryFireCooldown = 0;
+    this.lootedChunkKeys.clear();
     this.hitstopTimer = 0;
     this.shakeMag = 0;
     this.dashBufferTimer = 0;
@@ -1499,7 +1907,6 @@ export class DuskwardEngine {
     this.activeToast = null;
     this.toastTimer = 0;
     this.runMolotovKills = 0;
-    this.runActiveReloads = 0;
     this.evolutionsEarned = [];
     this.currentExplosionKills = 0;
     this.inExplosion = false;
@@ -1559,6 +1966,24 @@ export class DuskwardEngine {
     this.rerollsLeft = 2;
     this.banishesLeft = 2;
     this.banishedUpgradeKeys = [];
+    this.lootContainers = [];
+    this.openedLockerIds.clear();
+    this.crows = [];
+    this.roofAlphas.clear();
+    this.volatileBursts = [];
+    this.revealCaches = [];
+    this.oilSlicks = [];
+    this.vendingMachines = [];
+    this.poppedVendingIds.clear();
+    this.heartbeatTimer = 0;
+    this.boardedWindows = [];
+    this.breakerBoxes = [];
+    this.workbenches = [];
+    this.escapeGrates = [];
+    this.powerOn = true;
+    this.escapeCooldown = 0;
+    this.windowPlankStates.clear();
+    this.workbenchUses.clear();
     this.initWeather();
 
     const played = recordPlayedMap(this.mapId);
@@ -1622,6 +2047,24 @@ export class DuskwardEngine {
     this.swayTrees = [];
     this.worldMapOpen = false;
     this.banishedUpgradeKeys = [];
+    this.lootContainers = [];
+    this.openedLockerIds.clear();
+    this.crows = [];
+    this.roofAlphas.clear();
+    this.volatileBursts = [];
+    this.revealCaches = [];
+    this.oilSlicks = [];
+    this.vendingMachines = [];
+    this.poppedVendingIds.clear();
+    this.heartbeatTimer = 0;
+    this.boardedWindows = [];
+    this.breakerBoxes = [];
+    this.workbenches = [];
+    this.escapeGrates = [];
+    this.powerOn = true;
+    this.escapeCooldown = 0;
+    this.windowPlankStates.clear();
+    this.workbenchUses.clear();
     this.loadedChunks.clear();
     this.lastPlayerChunkKey = '';
     this.mapId = getChunkBiome(this.worldSeed, 0, 0);
@@ -1667,6 +2110,7 @@ export class DuskwardEngine {
   swapWeaponSlot(target?: 0 | 1): void {
     if (this.state !== 'PLAYING') return;
     const p = this.player;
+    if (!p.slots[0] && !p.slots[1]) return;
     const nextSlot: 0 | 1 = target !== undefined ? target : p.activeSlot === 0 ? 1 : 0;
     if (nextSlot === p.activeSlot) return;
     if (!p.slots[nextSlot]) return;
@@ -1695,8 +2139,11 @@ export class DuskwardEngine {
         slot.evolved = true;
         slot.tier = Math.max(slot.tier, 5);
         slot.ammo = this.getMaxAmmoForSlot(slot);
+        slot.reserveAmmo = Math.min(
+          this.getMaxReserveForSlot(slot),
+          slot.reserveAmmo + WEAPON_AMMO_PACKS[wId].boxReserve
+        );
         slot.reloadTimer = 0;
-        slot.empowered = true;
         p.activeSlot = existingIdx as 0 | 1;
       }
       if (!this.evolutionsEarned.includes(evo.name)) {
@@ -1723,6 +2170,10 @@ export class DuskwardEngine {
         const slot = p.slots[existingIdx]!;
         slot.tier = Math.min(5, slot.tier + 1);
         slot.ammo = this.getMaxAmmoForSlot(slot);
+        slot.reserveAmmo = Math.min(
+          this.getMaxReserveForSlot(slot),
+          slot.reserveAmmo + WEAPON_AMMO_PACKS[wId].boxReserve
+        );
         slot.reloadTimer = 0;
         p.activeSlot = existingIdx as 0 | 1;
         if (slot.tier >= 5 && !this.maxWeaponCutsceneShown) {
@@ -1738,15 +2189,18 @@ export class DuskwardEngine {
             getUpgradeIconDataUrl('weapon', wId)
           );
         }
+      } else if (!p.slots[0]) {
+        const newSlot = this.createWeaponSlot(wId, 1);
+        p.slots[0] = newSlot;
+        p.activeSlot = 0;
+        newSlot.ammo = this.getMaxAmmoForSlot(newSlot);
       } else if (!p.slots[1]) {
-        // Fill empty secondary slot automatically for dual-weapon loadouts!
         const newSlot = this.createWeaponSlot(wId, 1);
         p.slots[1] = newSlot;
         p.activeSlot = 1;
         newSlot.ammo = this.getMaxAmmoForSlot(newSlot);
       } else {
-        // Replace currently active slot
-        const curTier = p.slots[p.activeSlot]!.tier;
+        const curTier = p.slots[p.activeSlot]?.tier ?? 1;
         const newSlot = this.createWeaponSlot(wId, Math.max(1, Math.min(2, curTier)));
         p.slots[p.activeSlot] = newSlot;
         newSlot.ammo = this.getMaxAmmoForSlot(newSlot);
@@ -1788,8 +2242,8 @@ export class DuskwardEngine {
     } else {
       const pId = choice.id as PerkId;
       if (pId === 'medkit') {
-        p.maxHp += 20;
-        p.hp = Math.min(p.maxHp, p.hp + 40);
+        p.maxHp += choice.gilded ? 45 : 20;
+        p.hp = Math.min(p.maxHp, p.hp + (choice.gilded ? 70 : 40));
       } else {
         this.perks[pId] = (this.perks[pId] ?? 0) + 1;
         if (pId === 'mag') {
@@ -1799,6 +2253,17 @@ export class DuskwardEngine {
             slot.reloadTimer = 0;
           }
         }
+      }
+      if (choice.gilded) {
+        this.rerollsLeft += 1;
+        for (const slot of p.slots) {
+          if (!slot) continue;
+          const maxRes = this.getMaxReserveForSlot(slot);
+          slot.reserveAmmo = Math.min(maxRes, slot.reserveAmmo + Math.ceil(maxRes * 0.3));
+        }
+        gameAudio.playJackpotChime();
+        this.spawnRing(p.x, p.y, 112, '#ffd166', 0.55, 3.5);
+        this.spawnFloat(p.x, p.y - 30, 'GILDED BONUS! +1 REROLL', '#ffe066', 1.0);
       }
     }
 
@@ -1914,7 +2379,11 @@ export class DuskwardEngine {
         this.cycleSquadStance();
       } else if (code === 'KeyX') {
         this.flareQueued = true;
-      } else if (code === 'KeyE' || code === 'KeyU') {
+      } else if (code === 'KeyE') {
+        if (!this.tryInteractNearestLandmark()) {
+          this.triggerUltimate();
+        }
+      } else if (code === 'KeyU') {
         this.triggerUltimate();
       } else if (code === 'KeyC' || code === 'KeyZ') {
         this.turretQueued = true;
@@ -2014,30 +2483,31 @@ export class DuskwardEngine {
 
   // ---- Computed Player Stats ----
 
-  private getActiveSlot(): WeaponSlotState {
-    return this.player.slots[this.player.activeSlot] ?? this.player.slots[0];
+  private getActiveSlot(): WeaponSlotState | null {
+    return this.player.slots[this.player.activeSlot] ?? this.player.slots[0] ?? this.player.slots[1] ?? null;
   }
 
   private getWeaponDef() {
-    return WEAPONS[this.getActiveSlot().id];
+    const slot = this.getActiveSlot();
+    return slot ? WEAPONS[slot.id] : null;
   }
 
   private getDamageMultiplier(): number {
     const slot = this.getActiveSlot();
     const perkLv = this.perks.damage ?? 0;
     const metaLv = this.meta.upgrades.firepower ?? 0;
-    const tierBonus = 1 + (slot.tier - 1) * 0.18;
-    const evoBonus = slot.evolved ? WEAPON_EVOLUTIONS[slot.id].damageMult : 1;
-    const empowered = slot.empowered ? 1.3 : 1;
+    const tierBonus = slot ? 1 + (slot.tier - 1) * 0.18 : 1;
+    const rarityBonus = slot ? WEAPON_RARITIES[slot.rarity ?? 'common'].damageMult : 1;
+    const evoBonus = slot?.evolved ? WEAPON_EVOLUTIONS[slot.id].damageMult : 1;
     const classMult = SURVIVOR_CLASS_MAP[this.classId].damageMult;
-    return (1 + perkLv * 0.22 + metaLv * 0.08) * tierBonus * evoBonus * empowered * classMult;
+    return (1 + perkLv * 0.22 + metaLv * 0.08) * tierBonus * rarityBonus * evoBonus * classMult;
   }
 
   private getFireRateMultiplier(): number {
     const slot = this.getActiveSlot();
     const perkLv = this.perks.firerate ?? 0;
-    const tierBonus = 1 + (slot.tier - 1) * 0.1;
-    const evoBonus = slot.evolved ? WEAPON_EVOLUTIONS[slot.id].fireRateMult : 1;
+    const tierBonus = slot ? 1 + (slot.tier - 1) * 0.1 : 1;
+    const evoBonus = slot?.evolved ? WEAPON_EVOLUTIONS[slot.id].fireRateMult : 1;
     const overdrive = this.player.overdriveTimer > 0 ? 1.55 : 1;
     const bt = this.bulletTimeTimer > 0 ? 1.35 : 1;
     return (1 + perkLv * 0.18) * tierBonus * evoBonus * overdrive * bt;
@@ -2046,18 +2516,20 @@ export class DuskwardEngine {
   private getMaxAmmoForSlot(slot: WeaponSlotState): number {
     const base = WEAPONS[slot.id].magSize;
     const perkLv = this.perks.mag ?? 0;
+    const rarityBonus = WEAPON_RARITIES[slot.rarity ?? 'common'].magMult;
     const evoBonus = slot.evolved ? WEAPON_EVOLUTIONS[slot.id].magMult : 1;
-    return Math.round(base * (1 + perkLv * 0.3) * evoBonus);
+    return Math.round(base * (1 + perkLv * 0.3) * rarityBonus * evoBonus);
   }
 
   private getReloadDurationForSlot(slot: WeaponSlotState): number {
     const base = WEAPONS[slot.id].reloadTime;
     const perkLv = this.perks.mag ?? 0;
     const metaLv = this.meta.upgrades.hands ?? 0;
+    const rarityBonus = WEAPON_RARITIES[slot.rarity ?? 'common'].reloadMult;
     const evoBonus = slot.evolved ? WEAPON_EVOLUTIONS[slot.id].reloadMult : 1;
     const overdrive = this.player.overdriveTimer > 0 ? 0.65 : 1;
     const classMult = SURVIVOR_CLASS_MAP[this.classId].reloadMult;
-    return Math.max(0.24, base * Math.pow(0.88, perkLv) * (1 - metaLv * 0.09) * evoBonus * overdrive * classMult);
+    return Math.max(0.24, base * Math.pow(0.88, perkLv) * (1 - metaLv * 0.09) * rarityBonus * evoBonus * overdrive * classMult);
   }
 
   private getMoveSpeed(): number {
@@ -2127,18 +2599,52 @@ export class DuskwardEngine {
       this.triggerExplosion(prop.x, prop.y, 108, 125, '#ff7043', true);
     } else {
       gameAudio.playCrateBreak();
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.02);
+      this.addWorldShake(prop.x, prop.y, 3.2, 260);
       this.spawnBurst(prop.x, prop.y, 12, '#8c603e', 135, 0.4, 3);
       this.spawnGibs(prop.x, prop.y, 6, '#7a5131', '#4d321e', 140);
       this.paintDecal(prop.x, prop.y, 12, 5, '#4d321e', 0.42);
-      // Drop supply loot!
+      // Variable loot table + scavenge recovery valve so low-ammo players don't soft-lock
       const roll = Math.random();
       const luck = this.meta.upgrades.luck ?? 0;
-      if (roll < 0.32) {
-        this.spawnPickup(prop.x, prop.y, 'molotov');
-      } else if (roll < 0.62) {
+      const unarmed = !this.getActiveSlot();
+      const lowAmmo = this.isAmmoCriticallyLow();
+      if (unarmed && roll < 0.72) {
+        const wId: WeaponId = this.wave <= 1 ? (Math.random() < 0.62 ? 'pistol' : 'shotgun') : pickScavengeWeaponId(this.wave);
+        this.spawnPickup(prop.x, prop.y, 'weapon_drop', wId);
+        this.spawnFloat(prop.x, prop.y - 14, '+SIDEARM!', '#e0b25c', 0.85);
+      } else if (lowAmmo && roll < 0.68) {
+        const jackpot = Math.random() < 0.24 + luck * 0.02;
+        this.spawnPickup(prop.x, prop.y, 'ammo');
+        if (jackpot) {
+          this.spawnPickup(prop.x + 12, prop.y + 4, 'ammo');
+          gameAudio.playJackpotChime();
+          this.spawnFloat(prop.x, prop.y - 14, 'DOUBLE AMMO!', '#ffe066', 0.9);
+        } else {
+          this.spawnFloat(prop.x, prop.y - 14, '+AMMO', '#d4d0c2', 0.78);
+        }
+      } else if (roll < 0.44) {
+        const jackpot = Math.random() < 0.16 + luck * 0.02;
+        this.spawnPickup(prop.x, prop.y, 'ammo');
+        if (jackpot) {
+          this.spawnPickup(prop.x + 12, prop.y + 4, 'ammo');
+          gameAudio.playJackpotChime();
+          this.spawnFloat(prop.x, prop.y - 14, 'JACKPOT AMMO!', '#ffe066', 0.88);
+        }
+      } else if (roll < 0.52) {
+        const rar = rollWeaponRarity(this.wave, luck);
+        this.spawnPickup(prop.x, prop.y, 'weapon_drop', pickScavengeWeaponId(this.wave), undefined, rar);
+        if (rar === 'rare' || rar === 'epic') {
+          gameAudio.playJackpotChime();
+          this.spawnFloat(prop.x, prop.y - 14, `${WEAPON_RARITIES[rar].label.toUpperCase()}!`, WEAPON_RARITIES[rar].color, 0.9);
+        }
+      } else if (roll < 0.72) {
         this.spawnPickup(prop.x, prop.y, 'medkit');
-      } else if (roll < 0.8 + luck * 0.04) {
+      } else if (roll < 0.85) {
+        this.spawnPickup(prop.x, prop.y, 'molotov');
+      } else if (roll < 0.94 + luck * 0.02) {
         this.spawnPickup(prop.x, prop.y, 'shard');
+        this.spawnFloat(prop.x, prop.y - 12, '+SHARD', '#e0b25c', 0.75);
       } else {
         this.spawnPickup(prop.x, prop.y, 'overdrive');
       }
@@ -2195,6 +2701,30 @@ export class DuskwardEngine {
       }
     }
 
+    // Chain-ignite nearby oil slicks & spill fresh oil on heavy blasts
+    for (const ol of this.oilSlicks) {
+      if (!ol.burning && Math.hypot(ol.x - x, ol.y - y) < radius + ol.rx + 28) {
+        this.igniteOilSlick(ol, true);
+      }
+    }
+    if (hurtsPlayer && radius >= 100 && this.oilSlicks.length < 28) {
+      const pCoords = worldToChunkCoords(x, y);
+      this.oilSlicks.push({
+        id: `spill_${Math.round(x)}_${Math.round(y)}_${Math.floor(this.worldTime * 10)}`,
+        chunkKey: getChunkKey(pCoords.cx, pCoords.cy),
+        x: x + (Math.random() - 0.5) * 18,
+        y: y + (Math.random() - 0.5) * 14,
+        rx: 26,
+        ry: 16,
+        burning: true,
+        burnTimer: 4.2,
+        burnTick: 0.25,
+        spreadTimer: 0.16,
+        spreadDone: false,
+        life: 16,
+      });
+    }
+
     // Shatter nearby destructible street lamps so blasts genuinely darken areas!
     for (const lamp of this.loadedLamps) {
       if (!this.brokenLampIds.has(lamp.id) && Math.hypot(lamp.x - x, lamp.y - y) <= radius + 16) {
@@ -2240,11 +2770,20 @@ export class DuskwardEngine {
   private beginWave(wave: number): void {
     this.waveQueue = [];
     this.activeMutation = getWaveMutation(wave);
+    this.waveKills = 0;
+    this.waveThreat = 0;
+    this.waveMutationTier = 0;
+    this.waveClearDelay = 0;
+    this.waveAdvancing = false;
+    this.lastKillTime = this.worldTime;
 
     const swarmBonus = this.activeMutation?.id === 'swarm_tide' ? 6 : 0;
-    const earlyCurve = Math.min(wave, 20);
-    const lateLinear = Math.max(0, wave - 20) * 5;
-    const totalCount = 10 + wave * 4 + Math.floor(earlyCurve * earlyCurve * 0.25 + lateLinear) + swarmBonus;
+    const earlyCurve = Math.min(wave, 16);
+    const lateLinear = Math.max(0, wave - 16) * 4;
+    const totalCount = 12 + wave * 5 + Math.floor(earlyCurve * earlyCurve * 0.22 + lateLinear) + swarmBonus;
+    this.waveKillTarget = Math.max(9, Math.round(totalCount * 0.72));
+    // Slower, consistent pacing so each wave has breathing room to scavenge & fight cleanly
+    this.waveThreatDuration = Math.min(118, 92 + (wave - 1) * 3);
     const hasBoss = wave % 5 === 0;
 
     let bossKind: EnemyKind | null = null;
@@ -2279,31 +2818,94 @@ export class DuskwardEngine {
       this.triggerBloodMoon(22);
     }
 
-    let runningDelay = 0.4;
+    // Wave 1 smooth onboarding: clear sightline weapon, emergency ammo & breakable crate nearby
+    if (wave === 1) {
+      const pCoords = worldToChunkCoords(this.player.x, this.player.y);
+      const pChunk = this.loadedChunks.get(getChunkKey(pCoords.cx, pCoords.cy));
+      if (pChunk) {
+        this.lootedChunkKeys.add(pChunk.key);
+        const isClear = (lx: number, ly: number, pad = 18) =>
+          !this.loadedSolidRects.some(
+            (o) => lx > o.x - pad && lx < o.x + o.w + pad && ly > o.y - pad && ly < o.y + o.h + pad
+          );
+        const tryPlaceNear = (ox: number, oy: number, place: (x: number, y: number) => void) => {
+          for (let tries = 0; tries < 10; tries++) {
+            const lx = this.player.x + ox + (tries === 0 ? 0 : (Math.random() - 0.5) * 80);
+            const ly = this.player.y + oy + (tries === 0 ? 0 : (Math.random() - 0.5) * 80);
+            if (!isClear(lx, ly)) continue;
+            place(lx, ly);
+            return true;
+          }
+          return false;
+        };
+
+        // 1. Guaranteed clear-sightline starter firearm (pistol or shotgun) + nearby ammo
+        const openerId: WeaponId = Math.random() < 0.65 ? 'pistol' : 'shotgun';
+        tryPlaceNear(92, -18, (x, y) => this.spawnPickup(x, y, 'weapon_drop', openerId, undefined, 'common'));
+        tryPlaceNear(126, 26, (x, y) => this.spawnPickup(x, y, 'ammo'));
+        // 2. One obvious breakable crate in sightline to teach push/break scavenging naturally
+        tryPlaceNear(-86, -34, (x, y) => {
+          this.props.push({
+            id: this.nextPropId++,
+            kind: 'crate',
+            x,
+            y,
+            radius: 13,
+            hp: 18,
+            maxHp: 18,
+            hitFlash: 0,
+          });
+        });
+
+        // 3. Plus 1 optional extra firearm & 1 ammo tucked in the opening block
+        const startWeapons: WeaponId[] = ['pistol', 'smg', 'shotgun'];
+        for (let tries = 0; tries < 14; tries++) {
+          const lx = this.player.x + (Math.random() - 0.5) * 420;
+          const ly = this.player.y + (Math.random() - 0.5) * 320;
+          if (Math.hypot(lx - this.player.x, ly - this.player.y) < 130) continue;
+          if (!isClear(lx, ly)) continue;
+          const wId = startWeapons[Math.floor(Math.random() * startWeapons.length)];
+          this.spawnPickup(lx, ly, 'weapon_drop', wId);
+          break;
+        }
+        for (let tries = 0; tries < 14; tries++) {
+          const lx = this.player.x + (Math.random() - 0.5) * 420;
+          const ly = this.player.y + (Math.random() - 0.5) * 320;
+          if (Math.hypot(lx - this.player.x, ly - this.player.y) < 110) continue;
+          if (!isClear(lx, ly)) continue;
+          this.spawnPickup(lx, ly, 'ammo');
+          break;
+        }
+      }
+    }
+
+    let runningDelay = wave <= 1 ? 0.85 : 0.35;
     for (let i = 0; i < totalCount; i++) {
       const r = Math.random();
       let kind: EnemyKind = 'shambler';
       const boomerBoost = this.activeMutation?.id === 'volatile_blood' ? 0.14 : 0;
-      if (wave >= 4 && r < 0.1 + boomerBoost) {
+      if (wave === 1) {
+        // Calm onboarding: first 6 zombies are shamblers; cap runners gently at 16%
+        kind = i >= 6 && r < 0.16 ? 'runner' : 'shambler';
+      } else if (wave >= 3 && r < 0.11 + boomerBoost) {
         kind = 'boomer';
-      } else if (wave >= 3 && r < 0.19 + boomerBoost) {
+      } else if (wave >= 2 && r < 0.2 + boomerBoost) {
         kind = 'screamer';
-      } else if (wave >= 3 && r < 0.28 + boomerBoost) {
+      } else if (wave >= 2 && r < 0.3 + boomerBoost) {
         kind = 'stalker';
-      } else if (wave >= 2 && r < 0.37 + boomerBoost) {
+      } else if (wave >= 2 && r < 0.4 + boomerBoost) {
         kind = 'riot';
-      } else if (wave >= 4 && r < Math.min(0.49, 0.37 + wave * 0.012)) {
+      } else if (wave >= 3 && r < Math.min(0.52, 0.39 + wave * 0.014)) {
         kind = 'spitter';
-      } else if (wave >= 3 && r < Math.min(0.61, 0.46 + wave * 0.015)) {
+      } else if (wave >= 2 && r < Math.min(0.64, 0.49 + wave * 0.016)) {
         kind = 'brute';
-      } else if (wave >= 2 && r < 0.78) {
+      } else if (r < Math.min(0.84, 0.32 + wave * 0.06)) {
         kind = 'runner';
       }
-      // Prefer gates closest to the player's current biome so combat stays intense!
       const gateIndex = this.pickNearbyGateIndex();
       this.waveQueue.push({ kind, delay: runningDelay, gateIndex });
-      const baseGap = Math.max(0.18, 0.76 - wave * 0.048);
-      runningDelay = baseGap * (0.58 + Math.random() * 0.5);
+      const baseGap = wave === 1 ? 0.96 : Math.max(0.38, 0.86 - wave * 0.036);
+      runningDelay = baseGap * (0.7 + Math.random() * 0.42);
     }
 
     if (bossKind) {
@@ -2352,9 +2954,9 @@ export class DuskwardEngine {
     const y = sp.y;
     this.dynamicSpawnGates[gateIndex % 4] = { x, y };
 
-    const waveScale = 1 + (this.wave - 1) * 0.18;
-    const ironhide = this.activeMutation?.id === 'ironhide' ? 1.28 : 1;
-    const rushMut = this.activeMutation?.id === 'crimson_rush' ? 1.2 : 1;
+    const waveScale = 1 + (this.wave - 1) * 0.24;
+    const ironhide = this.activeMutation?.id === 'ironhide' ? 1.32 : 1;
+    const rushMut = this.activeMutation?.id === 'crimson_rush' ? 1.24 : 1;
 
     let radius = 10;
     let hp = 42 * waveScale * ironhide;
@@ -2504,6 +3106,26 @@ export class DuskwardEngine {
       radius = Math.round(radius * 1.12);
     }
 
+    // Biome-exclusive district zombie variants for distinct late-wave identity!
+    let districtVariant: Enemy['districtVariant'];
+    if (!isBossKind(kind) && (kind === 'shambler' || kind === 'runner') && Math.random() < Math.min(0.42, 0.2 + this.wave * 0.025)) {
+      const pCoords = worldToChunkCoords(x, y);
+      const biome = this.loadedChunks.get(getChunkKey(pCoords.cx, pCoords.cy))?.biome ?? this.mapId;
+      if (biome === 'square') {
+        districtVariant = 'warden_scout';
+        hp = Math.round(hp * 1.18);
+      } else if (biome === 'subway') {
+        districtVariant = 'rail_runner';
+        speed *= 1.16;
+      } else if (biome === 'rooftop') {
+        districtVariant = 'rooftop_roofer';
+        hp = Math.round(hp * 1.1);
+      } else {
+        districtVariant = 'mist_revenant';
+        shardValue += 1;
+      }
+    }
+
     const spawned: Enemy = {
       id: this.nextEnemyId++,
       kind,
@@ -2557,6 +3179,9 @@ export class DuskwardEngine {
       stalkerPhaseTimer: 0,
       isElite,
       wallSplatCooldown: 0,
+      isWaveEnemy: customX === undefined,
+      mutationTier: 0,
+      districtVariant,
     };
     this.enemies.push(spawned);
 
@@ -2627,7 +3252,7 @@ export class DuskwardEngine {
       const targetZoom =
         c.timer < 0.38
           ? c.prevZoom
-          : Math.min(3.3, c.prevZoom * 1.28);
+          : Math.min(3.8, c.prevZoom * 1.45);
       this.renderScale += (targetZoom - this.renderScale) * Math.min(1, dt * 6.5);
       this.camX += (c.focusX - this.camX) * Math.min(1, dt * 6.5);
       this.camY += (c.focusY - this.camY) * Math.min(1, dt * 6.5);
@@ -2648,10 +3273,10 @@ export class DuskwardEngine {
 
     if (this.bloodMoonTimer > 0) {
       this.bloodMoonTimer = Math.max(0, this.bloodMoonTimer - dt);
-    } else if (this.wave >= 3) {
-      this.bloodMoonCooldown -= dt;
+    } else if (this.wave >= 2) {
+      this.bloodMoonCooldown -= dt * (1 + this.waveMutationTier * 0.45);
       if (this.bloodMoonCooldown <= 0) {
-        this.bloodMoonCooldown = 34 + Math.random() * 10;
+        this.bloodMoonCooldown = 28 + Math.random() * 10;
         this.triggerBloodMoon(20);
       }
     }
@@ -2738,7 +3363,25 @@ export class DuskwardEngine {
     this.updateCompanions(dt);
     this.updateStrandedSurvivors(dt);
     this.updateProps(dt);
+    this.updateLootContainers(dt);
+    this.updateVendingMachines(dt);
+    this.updateOilSlicks(dt);
+    this.updateCrows(dt);
+    this.updateRoofFades(dt);
+    this.updateVolatileBursts(dt);
+    this.updateRevealCaches(dt);
     this.updateWorldExploreAndHazards(dt);
+
+    // Subtle low-HP heartbeat pulse audio when <= 30% HP
+    if (this.state === 'PLAYING' && this.player.hp > 0 && this.player.hp / Math.max(1, this.player.maxHp) <= 0.3) {
+      this.heartbeatTimer -= dt;
+      if (this.heartbeatTimer <= 0) {
+        this.heartbeatTimer = 1.12;
+        gameAudio.playHeartbeat();
+      }
+    } else {
+      this.heartbeatTimer = 0.25;
+    }
     this.updateMapEvents(dt);
     this.updateWaveSpawner(dt);
     const enemyDt = this.bulletTimeTimer > 0 ? dt * 0.28 : dt;
@@ -2780,52 +3423,94 @@ export class DuskwardEngine {
       }
     }
 
-    // Check wave completion
-    if (this.waveQueue.length === 0 && this.enemies.length === 0) {
-      if (this.waveClearDelay <= 0) {
-        this.waveClearDelay = 0.78;
-        this.waveBonus = 250 + this.wave * 110;
-        const waveShards = this.computeShardGain(6 + this.wave * 2);
-        this.runShards += waveShards;
-        this.addScore(this.waveBonus);
-        gameAudio.playWaveClear();
+    // Dynamic Threat Escalation — calmer stall threshold so wave rhythm stays consistent!
+    if (!this.waveAdvancing) {
+      const stalling = this.worldTime - this.lastKillTime > 9.5;
+      const threatRate = (stalling ? 1.3 : 1.0) / Math.max(40, this.waveThreatDuration);
+      this.waveThreat = Math.min(1, this.waveThreat + dt * threatRate);
+
+      const nextTier =
+        this.waveThreat >= 0.85 ? 3 : this.waveThreat >= 0.65 ? 2 : this.waveThreat >= 0.35 ? 1 : 0;
+      if (nextTier > this.waveMutationTier) {
+        this.waveMutationTier = nextTier;
+        gameAudio.playBossWarn();
+        this.showMapEvent(`Zombies Mutating · Tier ${nextTier}`);
+        this.supplyDropTimer = Math.min(this.supplyDropTimer, 2.8);
+        this.fogSurgeCooldown = Math.min(this.fogSurgeCooldown, 2.5);
+        this.bloodMoonCooldown = Math.min(this.bloodMoonCooldown, 6.0);
+        for (const e of this.enemies) {
+          if (isBossKind(e.kind)) continue;
+          const prevTier = e.mutationTier ?? 0;
+          if (nextTier > prevTier) {
+            e.mutationTier = nextTier;
+            e.maxHp = Math.round(e.maxHp * 1.24);
+            e.hp = Math.min(e.maxHp, Math.round(e.hp * 1.24));
+            e.speed *= 1.13;
+            e.damage = Math.round(e.damage * 1.18);
+            e.scoreValue = Math.round(e.scoreValue * 1.15);
+            this.spawnBurst(e.x, e.y, 4, '#c060ff', 90, 0.3, 2);
+          }
+        }
         this.spawnFloat(
           this.player.x,
-          this.player.y - 26,
-          `+${this.waveBonus} · +${waveShards} SHARDS`,
-          '#ffd166',
-          0.95
+          this.player.y - 32,
+          `HORDE MUTATED T${nextTier}!`,
+          '#e066ff',
+          1.0
         );
-        this.spawnRing(this.player.x, this.player.y, 115, '#f5a623', 0.55, 3);
-      } else {
-        this.waveClearDelay -= dt;
-        if (this.waveClearDelay <= 0) {
-          const active = this.getActiveSlot();
-          const owned = this.player.slots
-            .filter((s): s is WeaponSlotState => s !== null)
-            .map((s) => ({ id: s.id, evolved: s.evolved }));
-          this.upgradeChoices = generateUpgradeChoices(
-            this.wave,
-            active.id,
-            active.tier,
-            this.perks,
-            this.player.hp,
-            this.player.maxHp,
-            owned,
-            this.relics,
-            this.meleeId,
-            this.banishedUpgradeKeys
-          );
-          if (this.codexDirty) {
-            saveCodex(this.codexStats);
-            this.codexDirty = false;
-          }
-          this.state = 'WAVE_UPGRADE';
-          this.heldKeys.clear();
-          this.mouseDown = false;
-          this.emitHud(true);
-          return;
+      }
+    }
+
+    // Monotonic Wave Advancement: advances cleanly when Kill Quota OR Escalation Timer completes!
+    if (!this.waveAdvancing && (this.waveKills >= this.waveKillTarget || this.waveThreat >= 1)) {
+      this.waveAdvancing = true;
+      this.waveClearDelay = 0.78;
+      this.waveBonus = 250 + this.wave * 110;
+      const waveShards = this.computeShardGain(6 + this.wave * 2);
+      this.runShards += waveShards;
+      this.addScore(this.waveBonus);
+      gameAudio.playWaveClear();
+      this.spawnFloat(
+        this.player.x,
+        this.player.y - 26,
+        `WAVE ${this.wave} CLEAR · +${waveShards} SHARDS`,
+        '#ffd166',
+        0.95
+      );
+      this.spawnRing(this.player.x, this.player.y, 115, '#f5a623', 0.55, 3);
+    }
+    if (this.waveAdvancing) {
+      this.waveClearDelay -= dt;
+      // Ensure active Boss Cache / Stash / Vault anticipation bursts finish before pausing for Tombstones!
+      if (this.revealCaches.length > 0 && this.waveClearDelay < 0.35) {
+        this.waveClearDelay = 0.35;
+      }
+      if (this.waveClearDelay <= 0) {
+        const active = this.getActiveSlot();
+        const owned = this.player.slots
+          .filter((s): s is WeaponSlotState => s !== null)
+          .map((s) => ({ id: s.id, evolved: s.evolved }));
+        this.upgradeChoices = generateUpgradeChoices(
+          this.wave,
+          active ? active.id : null,
+          active ? active.tier : 1,
+          this.perks,
+          this.player.hp,
+          this.player.maxHp,
+          owned,
+          this.relics,
+          this.meleeId,
+          this.banishedUpgradeKeys
+        );
+        if (this.codexDirty) {
+          saveCodex(this.codexStats);
+          this.codexDirty = false;
         }
+        this.state = 'WAVE_UPGRADE';
+        this.heldKeys.clear();
+        this.mouseDown = false;
+        this.emitHud(true);
+        return;
       }
     }
 
@@ -2857,23 +3542,32 @@ export class DuskwardEngine {
   private performShove(): void {
     if (this.shoveCooldown > 0 || this.state !== 'PLAYING') return;
     const p = this.player;
+    const unarmed = !this.getActiveSlot();
     const mDef = MELEE_WEAPONS[this.meleeId];
-    this.shoveCooldown = mDef.cooldown;
-    this.shoveSlashTimer = this.meleeId === 'chainsaw' ? 0.28 : 0.22;
+    const armoryBonus = getArmoryScavengeBonuses(this.meta);
+    this.shoveCooldown = (unarmed ? 0.52 : mDef.cooldown) * armoryBonus.pushCooldownMult;
+    this.shoveSlashTimer = unarmed ? 0.16 : this.meleeId === 'chainsaw' ? 0.28 : 0.22;
     this.shoveSlashAngle = p.angle;
-    p.recoil = Math.max(p.recoil, this.meleeId === 'fire_axe' ? 5.2 : this.meleeId === 'chainsaw' ? 4.4 : 3.8);
-    gameAudio.playShove(this.meleeId);
+    p.recoil = Math.max(p.recoil, unarmed ? 3.0 : this.meleeId === 'fire_axe' ? 5.2 : this.meleeId === 'chainsaw' ? 4.4 : 3.8);
+    gameAudio.playShove(unarmed ? 'knife' : this.meleeId);
     this.addShake(
-      this.meleeId === 'chainsaw' ? 5.4 : this.meleeId === 'fire_axe' ? 4.6 : 3.2,
-      Math.cos(p.angle) * 2.5,
-      Math.sin(p.angle) * 2.5
+      unarmed ? 2.1 : this.meleeId === 'chainsaw' ? 5.4 : this.meleeId === 'fire_axe' ? 4.6 : 3.2,
+      Math.cos(p.angle) * 2.2,
+      Math.sin(p.angle) * 2.2
     );
 
     const hasEmber = this.relics.includes('ember_heart');
-    const reach = mDef.reach;
-    const halfCone = mDef.halfCone;
-    const baseDmg = (mDef.damage + (this.perks.damage ?? 0) * (10 + mDef.tier * 2)) * (p.overdriveTimer > 0 ? 1.35 : 1);
+    const reach = unarmed ? 48 : mDef.reach;
+    const halfCone = unarmed ? 0.92 : mDef.halfCone;
+    const baseDmg = unarmed
+      ? 12 * (p.overdriveTimer > 0 ? 1.35 : 1)
+      : (mDef.damage + (this.perks.damage ?? 0) * (10 + mDef.tier * 2)) * (p.overdriveTimer > 0 ? 1.35 : 1);
 
+    if (unarmed) {
+      this.spawnBurst(p.x + Math.cos(p.angle) * 16, p.y + Math.sin(p.angle) * 16, 4, '#d9d3c3', 85, 0.2, 2);
+    }
+
+    let hitCount = 0;
     for (const e of [...this.enemies]) {
       const dx = e.x - p.x;
       const dy = e.y - p.y;
@@ -2885,31 +3579,54 @@ export class DuskwardEngine {
       while (diff < -Math.PI) diff += Math.PI * 2;
       if (Math.abs(diff) > halfCone && d > e.radius + 18) continue;
 
+      hitCount += 1;
       const nx = dx / (d || 1);
       const ny = dy / (d || 1);
-      e.stunTimer = Math.max(e.stunTimer, isBossKind(e.kind) ? Math.min(0.45, mDef.stun * 0.4) : mDef.stun);
+      const stunAmt = unarmed ? 0.58 : mDef.stun;
+      const wasWindingUp = e.windupTimer > 0 && e.windupType !== 'none';
+      e.stunTimer = Math.max(e.stunTimer, isBossKind(e.kind) ? Math.min(0.4, stunAmt * 0.4) : stunAmt);
       e.windupTimer = 0;
       e.windupType = 'none';
-      if (e.kind === 'riot' && e.shieldBrokenTimer <= 0) {
+      if (wasWindingUp) {
+        this.spawnFloat(e.x, e.y - e.radius - 14, 'INTERRUPTED!', '#7ce8da', 0.86);
+        this.runShards += this.computeShardGain(1);
+      }
+      if (!unarmed && e.kind === 'riot' && e.shieldBrokenTimer <= 0) {
         e.shieldBrokenTimer = this.meleeId === 'fire_axe' || this.meleeId === 'chainsaw' ? 4.2 : 2.8;
         gameAudio.playShieldClank();
         this.spawnFloat(e.x, e.y - e.radius - 14, 'GUARD BROKEN!', '#7ce8da', 0.88);
         this.spawnBurst(e.x, e.y, 10, '#c8d6e0', 165, 0.28, 2.5);
       }
-      if (hasEmber || mDef.bleedTime > 0) {
+      if (!unarmed && (hasEmber || mDef.bleedTime > 0)) {
         e.burnTimer = Math.max(e.burnTimer, Math.max(hasEmber ? 2.8 : 0, mDef.bleedTime));
       }
-      if ((this.meleeId === 'fire_axe' || this.meleeId === 'chainsaw') && !isBossKind(e.kind) && e.limbsLost < 2) {
+      if (!unarmed && (this.meleeId === 'fire_axe' || this.meleeId === 'chainsaw') && !isBossKind(e.kind) && e.limbsLost < 2) {
         e.limbsLost += 1;
         this.spawnBurst(e.x, e.y, 9, '#b8252d', 175, 0.34, 2.6);
       }
-      if (this.meleeId === 'chainsaw') {
+      if (!unarmed && this.meleeId === 'chainsaw') {
         this.spawnBurst(e.x, e.y, 7, '#ffd166', 180, 0.22, 2);
       }
-      this.damageEnemy(e, baseDmg, nx, ny, mDef.knockback, true);
+      this.damageEnemy(e, baseDmg, nx, ny, (unarmed ? 295 : mDef.knockback) * armoryBonus.pushKnockbackMult, !unarmed);
+      // Small tactile dust puff at impact point on bare-handed push
+      if (unarmed) {
+        this.spawnBurst(e.x - nx * 6, e.y - ny * 6, 4, '#fff2cc', 110, 0.18, 2.2);
+      }
+    }
+    if (hitCount > 0 && unarmed) {
+      gameAudio.playPushImpact();
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.025);
+      this.addWorldShake(p.x, p.y, 3.6, 220);
+      this.spawnFloat(
+        p.x + Math.cos(p.angle) * 28,
+        p.y + Math.sin(p.angle) * 28 - 12,
+        hitCount >= 2 ? `SHOVE ×${hitCount}!` : 'PUSH!',
+        '#ffe6a3',
+        0.78
+      );
     }
 
-    // Deflect incoming acid globs & break nearby crates/stashes
+    // Deflect incoming acid globs & break nearby crates/stashes/lockers
     for (let i = this.acidGlobs.length - 1; i >= 0; i--) {
       const g = this.acidGlobs[i];
       if (Math.hypot(g.x - p.x, g.y - p.y) < reach) {
@@ -2927,6 +3644,16 @@ export class DuskwardEngine {
         st.hp -= baseDmg;
         st.hitFlash = 0.1;
         if (st.hp <= 0) this.openSecretStash(st);
+      }
+    }
+    for (const lc of this.lootContainers) {
+      if (!lc.opened && Math.hypot(lc.x + lc.w / 2 - p.x, lc.y + lc.h / 2 - p.y) < reach + 18) {
+        this.openLootContainer(lc);
+      }
+    }
+    for (const vm of this.vendingMachines) {
+      if (!vm.opened && Math.hypot(vm.x + vm.w / 2 - p.x, vm.y + vm.h / 2 - p.y) < reach + 20) {
+        this.crackVendingMachine(vm);
       }
     }
   }
@@ -3452,37 +4179,31 @@ export class DuskwardEngine {
       p.angle = Math.atan2(this.mouseWorldY - p.y, this.mouseWorldX - p.x);
     }
 
-    // Active reload & normal reload
+    // Strict Finite Ammo Reload (active reload bonus completely removed) + Unarmed bare-handed push
+    if (this.dryFireCooldown > 0) this.dryFireCooldown = Math.max(0, this.dryFireCooldown - dt);
     const slot = this.getActiveSlot();
+    if (!slot) {
+      this.reloadQueued = false;
+      if (this.mouseDown || this.touchFiring) {
+        this.performShove();
+      }
+      return;
+    }
+
     const maxAmmo = this.getMaxAmmoForSlot(slot);
 
     if (this.reloadQueued) {
       this.reloadQueued = false;
-      if (slot.reloadTimer > 0 && !slot.activeReloadFailed) {
-        const progress = 1 - slot.reloadTimer / slot.reloadTotal;
-        if (progress >= slot.windowStart && progress <= slot.windowEnd) {
-          // PERFECT ACTIVE RELOAD!
-          slot.reloadTimer = 0;
-          slot.ammo = maxAmmo;
-          slot.empowered = true;
-          slot.activeReloadFailed = false;
-          this.runActiveReloads += 1;
-          if (this.runActiveReloads >= 3) this.tryUnlockAchievement('active_reload');
-          gameAudio.playActiveReload(true);
-          this.spawnFloat(p.x, p.y - 24, 'EMPOWERED +30%!', '#ffd166', 0.92);
-          this.spawnRing(p.x, p.y, 44, '#ffd166', 0.25, 2.5);
-          this.spawnBurst(p.x, p.y, 8, '#ffd166', 110, 0.24, 2.5);
-        } else if (progress > 0.14) {
-          slot.activeReloadFailed = true;
-          gameAudio.playActiveReload(false);
-          this.spawnFloat(p.x, p.y - 22, 'JAM', '#e04f3e', 0.78);
+      if (slot.reloadTimer <= 0 && slot.ammo < maxAmmo) {
+        if (slot.reserveAmmo > 0) {
+          slot.reloadTotal = this.getReloadDurationForSlot(slot);
+          slot.reloadTimer = slot.reloadTotal;
+          gameAudio.playReload(false);
+        } else if (this.dryFireCooldown <= 0) {
+          this.dryFireCooldown = 0.45;
+          gameAudio.playEmptyClick();
+          this.spawnFloat(p.x, p.y - 22, 'NO AMMO', '#e05a4f', 0.78);
         }
-      } else if (slot.reloadTimer <= 0 && slot.ammo < maxAmmo) {
-        slot.reloadTotal = this.getReloadDurationForSlot(slot);
-        slot.reloadTimer = slot.reloadTotal;
-        slot.empowered = false;
-        slot.activeReloadFailed = false;
-        gameAudio.playReload(false);
       }
     }
 
@@ -3490,20 +4211,26 @@ export class DuskwardEngine {
       slot.reloadTimer -= dt;
       if (slot.reloadTimer <= 0) {
         slot.reloadTimer = 0;
-        slot.ammo = maxAmmo;
-        slot.activeReloadFailed = false;
+        const needed = Math.max(0, maxAmmo - slot.ammo);
+        const loaded = Math.min(needed, slot.reserveAmmo);
+        slot.ammo += loaded;
+        slot.reserveAmmo -= loaded;
         gameAudio.playReload(true);
       }
     }
 
     if ((this.mouseDown || this.touchFiring) && slot.reloadTimer <= 0 && p.fireTimer <= 0) {
       if (slot.ammo <= 0) {
-        slot.reloadTotal = this.getReloadDurationForSlot(slot);
-        slot.reloadTimer = slot.reloadTotal;
-        slot.empowered = false;
-        slot.activeReloadFailed = false;
-        gameAudio.playEmptyClick();
-        gameAudio.playReload(false);
+        if (slot.reserveAmmo > 0) {
+          slot.reloadTotal = this.getReloadDurationForSlot(slot);
+          slot.reloadTimer = slot.reloadTotal;
+          gameAudio.playEmptyClick();
+          gameAudio.playReload(false);
+        } else if (this.dryFireCooldown <= 0) {
+          this.dryFireCooldown = 0.42;
+          gameAudio.playEmptyClick();
+          this.spawnFloat(p.x, p.y - 22, 'EMPTY!', '#e05a4f', 0.78);
+        }
       } else {
         this.fireWeapon(slot);
       }
@@ -3527,9 +4254,10 @@ export class DuskwardEngine {
     const my = p.y + Math.sin(p.angle) * muzzleDist;
 
     const evo = slot.evolved ? WEAPON_EVOLUTIONS[slot.id] : null;
+    const rDef = WEAPON_RARITIES[slot.rarity ?? 'common'];
     const dmg = def.damage * this.getDamageMultiplier();
-    const extraPierce = (this.perks.pierce ?? 0) + (evo ? evo.extraPierce : 0);
-    const ricochets = (this.perks.ricochet ?? 0) + (evo ? evo.extraBounces : 0);
+    const extraPierce = (this.perks.pierce ?? 0) + rDef.extraPierce + (evo ? evo.extraPierce : 0);
+    const ricochets = (this.perks.ricochet ?? 0) + rDef.extraBounce + (evo ? evo.extraBounces : 0);
     let totalPellets = def.pellets + (evo ? evo.extraPellets : 0);
     let volleySpread = def.spread * (evo && def.pellets === 1 ? 1.5 : 1);
 
@@ -3558,7 +4286,7 @@ export class DuskwardEngine {
         prevY: p.y + Math.sin(p.angle) * 6,
         vx: Math.cos(angle) * spd,
         vy: Math.sin(angle) * spd,
-        radius: def.bulletSize + (slot.empowered ? 0.6 : 0) + (evo ? 0.8 : 0),
+        radius: def.bulletSize + (evo ? 0.8 : 0),
         damage: dmg,
         life: def.range / spd,
         maxLife: def.range / spd,
@@ -3566,24 +4294,21 @@ export class DuskwardEngine {
           ? '#7ce8da'
           : evo
             ? evo.bulletColor
-            : slot.empowered
-              ? '#fff0a3'
-              : def.isFlame
-                ? Math.random() < 0.5
-                  ? '#ff7043'
-                  : '#ffd166'
-                : def.bulletColor,
-        knockback: def.knockback * (slot.empowered ? 1.25 : 1) * (evo ? 1.25 : 1),
+            : (slot.rarity === 'epic' ? '#d896ff' : def.isFlame
+              ? Math.random() < 0.5
+                ? '#ff7043'
+                : '#ffd166'
+              : def.bulletColor),
+        knockback: def.knockback * rDef.knockbackMult * (evo ? 1.25 : 1),
         pierceLeft: def.pierce + extraPierce,
         bouncesLeft: def.isFlame ? 0 : ricochets,
         hitIds: new Set<number>(),
         isBeam: def.isBeam,
         isFlame: def.isFlame,
-        empowered: slot.empowered || Boolean(evo),
         weaponId: slot.id,
         explosiveRadius: evo?.explosiveRadius,
         siphonBonus: evo?.siphonBonus,
-        heavyBlast: def.id === 'shotgun' || def.id === 'scatter' || def.id === 'rail' || Boolean(slot.empowered || evo),
+        heavyBlast: def.id === 'shotgun' || def.id === 'scatter' || def.id === 'rail' || Boolean(evo),
         evolved: Boolean(evo),
       });
     }
@@ -3596,7 +4321,7 @@ export class DuskwardEngine {
       mx,
       my,
       def.isFlame ? 2 : 3,
-      slot.empowered ? '#fff0a3' : def.isFlame ? '#ff944d' : '#ffe8a3',
+      def.isFlame ? '#ff944d' : '#ffe8a3',
       def.isFlame ? 95 : 140,
       def.isFlame ? 0.16 : 0.1,
       def.isFlame ? 3 : 2
@@ -3618,18 +4343,16 @@ export class DuskwardEngine {
       if (this.shells.length > 90) this.shells.shift();
     }
 
-    if (slot.ammo <= 0) {
+    if (slot.ammo <= 0 && slot.reserveAmmo > 0) {
       slot.reloadTotal = this.getReloadDurationForSlot(slot);
       slot.reloadTimer = slot.reloadTotal;
-      slot.empowered = false;
-      slot.activeReloadFailed = false;
       gameAudio.playReload(false);
     }
   }
 
   private updateWaveSpawner(dt: number): void {
     if (this.waveQueue.length === 0) return;
-    if (this.enemies.length >= 28) return;
+    if (this.enemies.length >= 36) return;
     const next = this.waveQueue[0];
     next.delay -= dt;
     if (next.delay <= 0.45 && this.gateWarnTimers[next.gateIndex] < 0.2) {
@@ -3680,6 +4403,14 @@ export class DuskwardEngine {
             this.spawnEnemy('stalker', 1, e.x + 48, e.y + 24);
           }
         }
+      } else if (isBossKind(e.kind) && !e.enraged && e.hp / Math.max(1, e.maxHp) <= 0.55) {
+        // Universal Phase 2 enrage surge across all bosses for dramatic mid-fight escalation
+        e.enraged = true;
+        gameAudio.playBossWarn();
+        this.spawnRing(e.x, e.y, 128, '#ff5d73', 0.48, 4.5);
+        this.addWorldShake(e.x, e.y, 10, 440);
+        this.spawnBurst(e.x, e.y, 18, '#ff5d73', 180, 0.42, 3.5);
+        this.spawnFloat(e.x, e.y - e.radius - 26, 'PHASE 2 · ENRAGED!', '#ff6b7a', 1.15);
       }
       e.squash += (1 - e.squash) * Math.min(1, dt * 10);
       // Dramatically faster attack aggression during Blood Moon!
@@ -3934,6 +4665,16 @@ export class DuskwardEngine {
               e.windupTimer = e.wardenPhase === 3 ? 0.4 : 0.58;
               e.squash = 1.2;
             }
+          } else if (!isBossKind(e.kind) && (e.mutationTier ?? 0) >= 2 && (this.wave >= 2 || (e.mutationTier ?? 0) >= 3) && dist > 88 && dist < 275 && Math.random() < 0.42) {
+            // Mutated Tier 2+ (Violet Spore / Crimson Volatile) gains Spore Lob ranged attack with clear telegraph!
+            e.windupType = 'spit';
+            e.windupTimer = 0.58;
+            e.squash = 1.24;
+          } else if (!isBossKind(e.kind) && (e.mutationTier ?? 0) >= 1 && dist > 56 && dist < 175 && Math.random() < 0.35) {
+            // Mutated Tier 1+ (Amber Veined) gains Volatile Lunge with readable windup!
+            e.windupType = 'lunge';
+            e.windupTimer = 0.48;
+            e.squash = 0.74;
           }
         }
 
@@ -3944,7 +4685,14 @@ export class DuskwardEngine {
         const limpingMult = e.crawling ? 0.48 : e.limbsLost >= 2 ? 0.65 : e.limbsLost === 1 ? 0.92 : 1;
         const chillMult = e.chillTimer > 0 ? 0.72 : 1;
         const stunMult = e.stunTimer > 0 ? 0.12 : 1;
-        let aiSpeedMult = bloodMoonMult * enrageMult * rallyMult * limpingMult * chillMult * stunMult;
+        let oilSlow = 1;
+        for (const ol of this.oilSlicks) {
+          if (Math.hypot((e.x - ol.x) / ol.rx, (e.y - ol.y) / ol.ry) <= 1.08) {
+            oilSlow = 0.66;
+            break;
+          }
+        }
+        let aiSpeedMult = bloodMoonMult * enrageMult * rallyMult * limpingMult * chillMult * stunMult * oilSlow;
         let steerX = dirX;
         let steerY = dirY;
 
@@ -4222,6 +4970,31 @@ export class DuskwardEngine {
         continue;
       }
 
+      // Lootable Lockers & Shelves inside open interiors (shoot to pop open!)
+      let hitLocker = false;
+      for (const lc of this.lootContainers) {
+        if (lc.opened) continue;
+        if (
+          this.segmentCircleHit(
+            b.prevX,
+            b.prevY,
+            b.x,
+            b.y,
+            lc.x + lc.w / 2,
+            lc.y + lc.h / 2,
+            15 + b.radius
+          )
+        ) {
+          this.openLootContainer(lc);
+          hitLocker = true;
+          break;
+        }
+      }
+      if (hitLocker && b.pierceLeft <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
       // Alarm Cars (shooting triggers horn, lures zombies, then explodes!)
       let hitCar = false;
       for (const car of this.alarmCars) {
@@ -4241,6 +5014,87 @@ export class DuskwardEngine {
       if (hitCar) {
         this.projectiles.splice(i, 1);
         continue;
+      }
+
+      // Vending Machines (shoot to crack glass & pop bonus supplies!)
+      let hitVend = false;
+      for (const vm of this.vendingMachines) {
+        if (vm.opened) continue;
+        if (
+          this.segmentCircleHit(
+            b.prevX,
+            b.prevY,
+            b.x,
+            b.y,
+            vm.x + vm.w / 2,
+            vm.y + vm.h / 2,
+            15 + b.radius
+          )
+        ) {
+          this.crackVendingMachine(vm);
+          hitVend = true;
+          break;
+        }
+      }
+      if (hitVend && b.pierceLeft <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      // Oil Slicks — bullets/flames/Tesla sparks ignite oil slicks into chain-reaction infernos!
+      for (const ol of this.oilSlicks) {
+        if (ol.burning) continue;
+        if (Math.hypot((b.x - ol.x) / ol.rx, (b.y - ol.y) / ol.ry) <= 1.15) {
+          if (b.isFlame || b.weaponId === 'tesla' || b.isBeam || Math.random() < 0.28) {
+            this.igniteOilSlick(ol, true);
+          }
+        }
+      }
+
+      // Power Breaker Boxes can also be shot from range to toggle district lighting!
+      let hitBreaker = false;
+      for (const br of this.breakerBoxes) {
+        if (br.toggleCooldown > 0) continue;
+        if (
+          this.segmentCircleHit(
+            b.prevX,
+            b.prevY,
+            b.x,
+            b.y,
+            br.x + br.w / 2,
+            br.y + br.h / 2,
+            12 + b.radius
+          )
+        ) {
+          this.togglePowerBreaker(br);
+          hitBreaker = true;
+          break;
+        }
+      }
+      if (hitBreaker && b.pierceLeft <= 0) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      // Boarded Windows take chip damage when players shoot through them
+      for (const bw of this.boardedWindows) {
+        if (bw.planks <= 0) continue;
+        if (
+          this.segmentCircleHit(
+            b.prevX,
+            b.prevY,
+            b.x,
+            b.y,
+            bw.x + bw.w / 2,
+            bw.y + bw.h / 2,
+            16 + b.radius
+          )
+        ) {
+          bw.hitFlash = 0.12;
+          gameAudio.playBoardHit(false);
+          this.spawnBurst(b.x, b.y, 4, '#a67449', 80, 0.2, 2);
+          break;
+        }
       }
 
       // Tesla / Arc Coil electrifies rain puddles on contact!
@@ -4326,7 +5180,22 @@ export class DuskwardEngine {
               }
             }
           }
-          this.damageEnemy(e, b.damage * dmgMult, dirX, dirY, b.knockback * dmgMult, Boolean(b.isBeam || b.empowered || b.heavyBlast));
+          // Aimed Headshot Weakpoint: reward crisp shots hitting upper head zone on upright enemies!
+          const hitY = (b.prevY + b.y) * 0.5;
+          const isHeadshot =
+            !b.isFlame &&
+            !e.crawling &&
+            hitY <= e.y - e.radius * 0.14 &&
+            dmgMult >= 1;
+          this.damageEnemy(
+            e,
+            b.damage * dmgMult,
+            dirX,
+            dirY,
+            b.knockback * dmgMult,
+            Boolean(b.isBeam || b.heavyBlast || isHeadshot),
+            isHeadshot
+          );
           if (b.explosiveRadius && b.explosiveRadius > 0) {
             this.triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage * 0.55, b.color, false);
             // Brimstone Coach (Evolved Shotgun): ignite & leave burning ember pool!
@@ -4377,20 +5246,28 @@ export class DuskwardEngine {
     dirX: number,
     dirY: number,
     knockback: number,
-    heavy: boolean
+    heavy: boolean,
+    isHeadshot = false
   ): void {
     const critChance =
       (this.relics.includes('blood_vial') ? 0.16 : 0.09) +
       (this.classId === 'recon' ? 0.09 : 0) +
       (this.player.overdriveTimer > 0 ? 0.14 : 0);
-    const isCrit = amount >= 10 && Math.random() < critChance;
-    const finalDmg = isCrit ? amount * 1.85 : amount;
+    const isCrit = !isHeadshot && amount >= 10 && Math.random() < critChance;
+    const finalDmg = isHeadshot ? amount * 2.0 : isCrit ? amount * 1.85 : amount;
     e.hp -= finalDmg;
-    e.hitFlash = 0.08;
-    e.squash = isCrit ? 1.32 : 1.24;
-    if (isCrit) {
+    e.hitFlash = isHeadshot ? 0.11 : 0.08;
+    e.squash = isHeadshot ? 1.38 : isCrit ? 1.32 : 1.24;
+    if (isHeadshot) {
+      heavy = true;
+      gameAudio.playHeadshotPop();
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.024);
+      this.spawnBurst(e.x, e.y - e.radius * 0.6, 8, '#ffe066', 165, 0.24, 2.5);
+      this.spawnBurst(e.x, e.y - e.radius * 0.6, 5, '#e84855', 145, 0.22, 2.5);
+    } else if (isCrit) {
       heavy = true;
       gameAudio.playCritHit();
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.022);
       this.spawnBurst(e.x, e.y - 4, 6, '#ffe680', 140, 0.2, 2);
     }
 
@@ -4400,13 +5277,13 @@ export class DuskwardEngine {
       e.vy += dirY * knockback * resist;
     }
 
-    if (finalDmg >= 10 || heavy) {
+    if (finalDmg >= 10 || heavy || isHeadshot) {
       this.spawnFloat(
-        e.x + (Math.random() - 0.5) * 12,
-        e.y - e.radius - 4,
-        isCrit ? `CRIT ${Math.round(finalDmg)}!` : `${Math.round(finalDmg)}`,
-        isCrit ? '#ffe066' : heavy ? '#ffd166' : '#fff3d1',
-        isCrit ? 1.2 : heavy ? 1.05 : 0.85
+        e.x + (Math.random() - 0.5) * 10,
+        e.y - e.radius - (isHeadshot ? 10 : 4),
+        isHeadshot ? `HEADSHOT ${Math.round(finalDmg)}!` : isCrit ? `CRIT ${Math.round(finalDmg)}!` : `${Math.round(finalDmg)}`,
+        isHeadshot ? '#ff7666' : isCrit ? '#ffe066' : heavy ? '#ffd166' : '#fff3d1',
+        isHeadshot ? 1.25 : isCrit ? 1.2 : heavy ? 1.05 : 0.85
       );
     }
 
@@ -4490,7 +5367,26 @@ export class DuskwardEngine {
     this.codexStats[e.kind] = cEntry;
     this.codexDirty = true;
 
-    this.getActiveSlot().kills += 1;
+    const activeKillSlot = this.getActiveSlot();
+    if (activeKillSlot) {
+      activeKillSlot.kills += 1;
+      // Prototype (Epic) weapon unique bonus trait: leech +1 HP every 5 kills!
+      if (activeKillSlot.rarity === 'epic') {
+        activeKillSlot.epicLeechKills = (activeKillSlot.epicLeechKills ?? 0) + 1;
+        if (activeKillSlot.epicLeechKills >= 5) {
+          activeKillSlot.epicLeechKills = 0;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+          this.spawnFloat(this.player.x, this.player.y - 22, '+1 HP', '#c874ff', 0.8);
+        }
+      }
+    }
+    // Mutated Tier 3 (Crimson Volatile) leaves a telegraphed toxic spore burst on death!
+    if ((e.mutationTier ?? 0) >= 3 && !isBossKind(e.kind)) {
+      this.volatileBursts.push({ x: e.x, y: e.y, radius: 66, timer: 0.65, maxTimer: 0.65 });
+      this.spawnFloat(e.x, e.y - 18, 'VOLATILE!', '#ff4d6d', 0.78);
+    }
+    this.waveKills += 1;
+    this.lastKillTime = this.worldTime;
     if (this.inExplosion) this.currentExplosionKills += 1;
     if (this.inFireTick) {
       this.runMolotovKills += 1;
@@ -4522,9 +5418,8 @@ export class DuskwardEngine {
     const isCritKill =
       isBig ||
       isSpecial ||
-      this.getActiveSlot().empowered ||
-      this.getActiveSlot().id === 'shotgun' ||
-      this.getActiveSlot().id === 'scatter';
+      activeKillSlot?.id === 'shotgun' ||
+      activeKillSlot?.id === 'scatter';
     gameAudio.playKill(isBig);
 
     if (isBossKind(e.kind)) {
@@ -4544,10 +5439,10 @@ export class DuskwardEngine {
     } else if (isCritKill) {
       this.hitstopTimer = Math.max(this.hitstopTimer, isBig ? 0.048 : 0.026);
       this.addWorldShake(e.x, e.y, isBig ? 7.2 : 3.2, 340);
-      if (this.getActiveSlot().empowered || isSpecial) {
+      if (isSpecial) {
         this.spawnRing(e.x, e.y, 38, '#fff0a3', 0.18, 2);
       }
-    } else if (this.enemies.length === 0 && this.waveQueue.length === 0) {
+    } else if (this.waveKills >= this.waveKillTarget) {
       this.hitstopTimer = 0.055;
     }
 
@@ -4597,40 +5492,84 @@ export class DuskwardEngine {
     }
 
     const dropRoll = Math.random();
+    const luck = this.meta.upgrades.luck ?? 0;
+    const mutTier = e.mutationTier ?? 0;
     if (isBossKind(e.kind)) {
-      // Unique Boss Cache loot burst!
-      this.spawnPickup(e.x - 18, e.y, 'medkit');
-      this.spawnPickup(e.x + 18, e.y, 'relic');
-      this.spawnPickup(e.x, e.y + 16, 'overdrive');
-      this.spawnPickup(e.x, e.y - 16, 'molotov');
-      this.runShards += this.computeShardGain(12);
-      if (this.flareStock < this.maxFlares) this.flareStock += 1;
-      if (this.turretStock < this.maxTurrets) this.turretStock += 1;
-      if (this.mineStock < this.maxMines) this.mineStock += 1;
-      this.toastQueue.push({
-        id: this.nextToastId++,
-        title: 'Boss Cache Dropped!',
-        subtitle: 'Bonus Shards, Relic & Full Gadget Restock',
-        accent: '#e0b25c',
+      // Multi-stage anticipation reveal for Boss Cache!
+      const cx = e.x;
+      const cy = e.y;
+      this.spawnRevealCache(cx, cy, '#ffd166', 'BOSS CACHE', 0.85, true, () => {
+        const bonusRar = rollWeaponRarity(this.wave, luck, 2);
+        this.spawnPickup(cx - 22, cy - 6, 'weapon_drop', pickScavengeWeaponId(this.wave + 1), undefined, bonusRar);
+        this.spawnPickup(cx + 22, cy - 6, 'relic');
+        this.spawnPickup(cx - 12, cy + 16, 'medkit');
+        this.spawnPickup(cx + 12, cy + 16, 'overdrive');
+        this.spawnPickup(cx, cy - 18, 'ammo');
+        this.spawnPickup(cx, cy + 26, 'molotov');
+        this.runShards += this.computeShardGain(14);
+        if (this.flareStock < this.maxFlares) this.flareStock += 1;
+        if (this.turretStock < this.maxTurrets) this.turretStock += 1;
+        if (this.mineStock < this.maxMines) this.mineStock += 1;
+        this.toastQueue.push({
+          id: this.nextToastId++,
+          title: 'Boss Cache Opened!',
+          subtitle: `${WEAPON_RARITIES[bonusRar].label} Armament, Relic & Full Restock`,
+          accent: '#e0b25c',
+        });
       });
     } else if (e.isElite) {
-      this.spawnPickup(e.x - 8, e.y, 'shard');
-      this.spawnPickup(e.x + 8, e.y, Math.random() < 0.5 ? 'overdrive' : 'medkit');
-      this.spawnFloat(e.x, e.y - 20, 'ELITE SLAIN!', '#ffd166', 0.95);
+      const rar = rollWeaponRarity(this.wave, luck, 1);
+      this.runShards += this.computeShardGain(5);
+      this.spawnPickup(e.x - 10, e.y, 'shard');
+      this.spawnPickup(e.x + 10, e.y, Math.random() < 0.55 ? 'overdrive' : 'medkit');
+      if (Math.random() < 0.32) {
+        this.spawnPickup(e.x, e.y - 12, 'weapon_drop', pickScavengeWeaponId(this.wave), undefined, rar);
+      } else {
+        this.spawnPickup(e.x, e.y - 12, 'ammo');
+      }
+      gameAudio.playJackpotChime();
+      this.spawnFloat(e.x, e.y - 20, 'ELITE BOUNTY!', '#ffd166', 0.95);
+    } else if (mutTier >= 2 && dropRoll < 0.52 + mutTier * 0.1) {
+      // High-threat mutated zombies pay out richer bundles & higher-rarity drops
+      this.runShards += this.computeShardGain(mutTier >= 3 ? 4 : 2);
+      if (Math.random() < 0.22) {
+        const rar = rollWeaponRarity(this.wave, luck, mutTier >= 3 ? 2 : 1);
+        this.spawnPickup(e.x, e.y, 'weapon_drop', pickScavengeWeaponId(this.wave), undefined, rar);
+        this.spawnFloat(e.x, e.y - 18, `${WEAPON_RARITIES[rar].label.toUpperCase()} DROP!`, WEAPON_RARITIES[rar].color, 0.85);
+      } else {
+        this.spawnPickup(e.x - 6, e.y, 'ammo');
+        if (mutTier >= 3 || Math.random() < 0.4) {
+          this.spawnPickup(e.x + 8, e.y + 4, 'shard');
+        }
+        this.spawnFloat(e.x, e.y - 18, `MUTANT CACHE +${mutTier >= 3 ? 4 : 2}`, '#e0b25c', 0.82);
+      }
+    } else if (e.districtVariant === 'rooftop_roofer') {
+      // Toxic dust puff hazard on Rooftop variant death
+      this.spawnBurst(e.x, e.y, 12, '#a3d95b', 95, 0.45, 3);
+      if (this.acidPools.length < 14) {
+        this.acidPools.push({ x: e.x, y: e.y, radius: 22, life: 2.6, maxLife: 2.6 });
+      }
+    } else if (e.districtVariant === 'warden_scout' && dropRoll < 0.45) {
+      this.spawnPickup(e.x, e.y, 'ammo');
+    } else if (e.districtVariant === 'mist_revenant' && dropRoll < 0.48) {
+      this.spawnPickup(e.x, e.y, 'shard');
     } else if (e.kind === 'brute' && dropRoll < 0.5) {
       this.spawnPickup(e.x, e.y, Math.random() < 0.4 ? 'medkit' : Math.random() < 0.6 ? 'molotov' : 'overdrive');
-    } else if (dropRoll < 0.1 + (this.meta.upgrades.luck ?? 0) * 0.015) {
+    } else if (dropRoll < 0.18 + luck * 0.015 + (this.isAmmoCriticallyLow() ? 0.12 : 0)) {
       const lowHp = this.player.hp < this.player.maxHp * 0.65;
+      const lowAmmo = this.isAmmoCriticallyLow();
       const kind: PickupKind =
-        lowHp && Math.random() < 0.48
-          ? 'medkit'
-          : Math.random() < 0.25
-            ? 'molotov'
-            : Math.random() < 0.45
-              ? 'shard'
+        lowAmmo && Math.random() < 0.72
+          ? 'ammo'
+          : lowHp && Math.random() < 0.45
+            ? 'medkit'
+            : Math.random() < 0.36
+              ? 'ammo'
               : Math.random() < 0.55
-                ? 'overdrive'
-                : 'relic';
+                ? 'molotov'
+                : Math.random() < 0.78
+                  ? 'shard'
+                  : 'overdrive';
       this.spawnPickup(e.x, e.y, kind);
     }
   }
@@ -4712,6 +5651,11 @@ export class DuskwardEngine {
             this.damageProp(pr, 999);
           }
         }
+        for (const ol of this.oilSlicks) {
+          if (!ol.burning && Math.hypot(ol.x - m.targetX, ol.y - m.targetY) < 76 + ol.rx) {
+            this.igniteOilSlick(ol, true);
+          }
+        }
         this.molotovsThrown.splice(i, 1);
       }
     }
@@ -4767,35 +5711,626 @@ export class DuskwardEngine {
     }
   }
 
-  private spawnPickup(x: number, y: number, kind: PickupKind): void {
+  private spawnPickup(
+    x: number,
+    y: number,
+    kind: PickupKind,
+    weaponId?: WeaponId,
+    amount?: number,
+    rarity?: WeaponRarity
+  ): void {
+    const rolledRarity =
+      kind === 'weapon_drop'
+        ? rarity ?? rollWeaponRarity(this.wave, this.meta.upgrades.luck ?? 0)
+        : undefined;
     this.pickups.push({
       x,
       y,
       kind,
-      life: 12.0,
+      life: kind === 'weapon_drop' ? 45.0 : kind === 'ammo' ? 28.0 : 14.0,
       bobPhase: Math.random() * 6,
+      weaponId,
+      rarity: rolledRarity,
+      amount,
     });
+  }
+
+  private openLootContainer(lc: LootContainer): void {
+    if (lc.opened) return;
+    lc.opened = true;
+    lc.hitFlash = 0.16;
+    this.openedLockerIds.add(lc.id);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.02);
+    const cx = lc.x + lc.w / 2;
+    const cy = lc.y + lc.h / 2;
+    const dropX = cx + (Math.random() - 0.5) * 14;
+    const dropY = cy + 20;
+    const luck = this.meta.upgrades.luck ?? 0;
+    const roll = Math.random();
+    const isHeavyLocker = lc.kind === 'locker' && roll < 0.24;
+
+    if (isHeavyLocker) {
+      const rar = rollWeaponRarity(this.wave, luck, 1);
+      const isRarePlus = rar === 'rare' || rar === 'epic';
+      this.spawnRevealCache(
+        cx,
+        cy + 8,
+        WEAPON_RARITIES[rar].color,
+        isRarePlus ? 'HEAVY LOCKER' : 'LOCKER',
+        isRarePlus ? 0.68 : 0.48,
+        isRarePlus,
+        () => {
+          const wId = pickScavengeWeaponId(this.wave);
+          this.spawnPickup(dropX, dropY, 'weapon_drop', wId, undefined, rar);
+          if (this.isAmmoCriticallyLow() || isRarePlus) {
+            this.spawnPickup(dropX + 14, dropY, 'ammo');
+          }
+          this.spawnFloat(cx, cy - 12, `${WEAPON_RARITIES[rar].label.toUpperCase()} DROP!`, WEAPON_RARITIES[rar].color, 0.9);
+        }
+      );
+      return;
+    }
+
+    gameAudio.playCrateBreak();
+    this.spawnBurst(cx, cy + 8, 9, lc.kind === 'locker' ? '#95a5b8' : '#c8a678', 110, 0.28, 2.4);
+    const unarmed = !this.getActiveSlot();
+    if (unarmed && roll < 0.62) {
+      const wId: WeaponId = this.wave <= 1 ? (Math.random() < 0.6 ? 'pistol' : 'shotgun') : pickScavengeWeaponId(this.wave);
+      this.spawnPickup(dropX, dropY, 'weapon_drop', wId);
+      this.spawnFloat(cx, cy - 10, '+WEAPON!', '#e0b25c', 0.85);
+    } else if (this.isAmmoCriticallyLow() && roll < 0.78) {
+      this.spawnPickup(dropX, dropY, 'ammo');
+      if (Math.random() < 0.32) {
+        this.spawnPickup(dropX + 12, dropY + 4, 'ammo');
+        gameAudio.playJackpotChime();
+        this.spawnFloat(cx, cy - 10, 'AMMO CACHE!', '#ffe066', 0.88);
+      } else {
+        this.spawnFloat(cx, cy - 10, '+AMMO', '#d4d0c2', 0.8);
+      }
+    } else if (roll < 0.18) {
+      const wId = pickScavengeWeaponId(this.wave);
+      const rar = rollWeaponRarity(this.wave, luck, 0);
+      this.spawnPickup(dropX, dropY, 'weapon_drop', wId, undefined, rar);
+      this.spawnFloat(cx, cy - 10, `${WEAPON_RARITIES[rar].label.toUpperCase()} DROP!`, WEAPON_RARITIES[rar].color, 0.85);
+    } else if (roll < 0.68) {
+      this.spawnPickup(dropX, dropY, 'ammo');
+    } else if (roll < 0.83) {
+      this.spawnPickup(dropX, dropY, 'medkit');
+    } else if (roll < 0.92) {
+      this.spawnPickup(dropX, dropY, 'molotov');
+    } else {
+      this.spawnPickup(dropX, dropY, 'shard');
+    }
+  }
+
+  private igniteOilSlick(ol: OilSlick, announce = false): void {
+    if (ol.burning) return;
+    ol.burning = true;
+    ol.burnTimer = 4.6;
+    ol.burnTick = 0.12;
+    ol.spreadTimer = 0.18;
+    ol.spreadDone = false;
+    gameAudio.playOilIgnite();
+    this.addWorldShake(ol.x, ol.y, 4.8, 300);
+    this.spawnRing(ol.x, ol.y, ol.rx + 24, '#ff7b29', 0.34, 3);
+    this.spawnBurst(ol.x, ol.y, 14, '#ff9933', 155, 0.36, 3);
+    this.spawnBurst(ol.x, ol.y, 8, '#ffe066', 120, 0.28, 2.5);
+    this.paintScorchDecal(ol.x, ol.y, Math.max(ol.rx, ol.ry));
+    if (announce) {
+      this.spawnFloat(ol.x, ol.y - 16, 'CHAIN IGNITE!', '#ffaa44', 1.0);
+    }
+  }
+
+  private updateOilSlicks(dt: number): void {
+    for (let i = this.oilSlicks.length - 1; i >= 0; i--) {
+      const ol = this.oilSlicks[i];
+      if (ol.life > 0) {
+        ol.life -= dt;
+        if (ol.life <= 0) {
+          this.oilSlicks.splice(i, 1);
+          continue;
+        }
+      }
+      if (!ol.burning) continue;
+      ol.burnTimer -= dt;
+      ol.burnTick -= dt;
+      if (!ol.spreadDone) {
+        ol.spreadTimer -= dt;
+        if (ol.spreadTimer <= 0) {
+          ol.spreadDone = true;
+          // Chain-ignite nearby oil slicks & barrels within 95px!
+          for (const other of this.oilSlicks) {
+            if (!other.burning && Math.hypot(other.x - ol.x, other.y - ol.y) < ol.rx + other.rx + 60) {
+              this.igniteOilSlick(other, false);
+            }
+          }
+          for (const pr of [...this.props]) {
+            if (pr.kind === 'barrel' && Math.hypot(pr.x - ol.x, pr.y - ol.y) < ol.rx + 62) {
+              this.damageProp(pr, 999);
+            }
+          }
+        }
+      }
+      if (Math.random() < 0.55) {
+        const a = Math.random() * Math.PI * 2;
+        this.spawnBurst(
+          ol.x + Math.cos(a) * Math.random() * ol.rx * 0.85,
+          ol.y + Math.sin(a) * Math.random() * ol.ry * 0.85,
+          1,
+          Math.random() < 0.5 ? '#ff7043' : '#ffd166',
+          38,
+          0.26,
+          2.8
+        );
+      }
+      if (ol.burnTick <= 0) {
+        ol.burnTick = 0.26;
+        for (const e of [...this.enemies]) {
+          if (Math.hypot((e.x - ol.x) / (ol.rx + e.radius), (e.y - ol.y) / (ol.ry + e.radius)) <= 1.05) {
+            e.burnTimer = 2.8;
+            this.damageEnemy(e, 16, 0, 0, 0, false);
+          }
+        }
+      }
+      if (ol.burnTimer <= 0) {
+        ol.burning = false;
+        if (ol.life < 0) this.oilSlicks.splice(i, 1);
+      }
+    }
+  }
+
+  private crackVendingMachine(vm: VendingMachine): void {
+    if (vm.opened) return;
+    vm.opened = true;
+    vm.hitFlash = 0.2;
+    this.poppedVendingIds.add(vm.id);
+    const cx = vm.x + vm.w / 2;
+    const cy = vm.y + vm.h / 2;
+    gameAudio.playCrateBreak();
+    gameAudio.playJackpotChime();
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.026);
+    this.addWorldShake(cx, cy, 4.2, 260);
+    this.spawnBurst(cx, cy, 12, '#a8e6ff', 145, 0.34, 2.5);
+    this.spawnBurst(cx, cy, 8, '#ffd166', 110, 0.3, 2.2);
+    const dy = vm.y + vm.h + 12;
+    if (vm.theme === 'med') {
+      this.spawnPickup(cx - 8, dy, 'medkit');
+      this.spawnPickup(cx + 10, dy, 'shard');
+      this.spawnFloat(cx, vm.y - 10, 'MED PACK!', '#6bd17b', 0.92);
+    } else if (vm.theme === 'ammo') {
+      this.spawnPickup(cx - 8, dy, 'ammo');
+      this.spawnPickup(cx + 10, dy, 'ammo');
+      this.spawnFloat(cx, vm.y - 10, 'AMMO DROP!', '#ffe066', 0.92);
+    } else {
+      this.spawnPickup(cx - 8, dy, 'overdrive');
+      this.spawnPickup(cx + 10, dy, 'ammo');
+      this.spawnFloat(cx, vm.y - 10, 'OVERDRIVE!', '#58c9b9', 0.92);
+    }
+    // Bonus environmental chain: sparks can electrify a nearby puddle!
+    for (const pud of this.puddles) {
+      if (Math.hypot(pud.x - cx, pud.y - cy) < 110 && pud.electrifiedTimer <= 0.4) {
+        pud.electrifiedTimer = 5.0;
+        gameAudio.playZap();
+        this.spawnRing(pud.x, pud.y, pud.rx + 12, '#7ce8ff', 0.3, 2.5);
+      }
+    }
+  }
+
+  private updateVendingMachines(dt: number): void {
+    const p = this.player;
+    for (const vm of this.vendingMachines) {
+      if (vm.hitFlash > 0) vm.hitFlash = Math.max(0, vm.hitFlash - dt);
+      if (vm.opened) continue;
+      const cx = vm.x + vm.w / 2;
+      const cy = vm.y + vm.h / 2;
+      if (Math.hypot(p.x - cx, p.y - cy) < 36) {
+        vm.progress += dt / 0.34;
+        if (vm.progress >= 1) this.crackVendingMachine(vm);
+      } else {
+        vm.progress = Math.max(0, vm.progress - dt * 2);
+      }
+    }
+    this.updateLandmarks(dt);
+  }
+
+  private updateLandmarks(dt: number): void {
+    if (this.escapeCooldown > 0) this.escapeCooldown = Math.max(0, this.escapeCooldown - dt);
+    for (const br of this.breakerBoxes) {
+      if (br.hitFlash > 0) br.hitFlash = Math.max(0, br.hitFlash - dt);
+      if (br.toggleCooldown > 0) br.toggleCooldown = Math.max(0, br.toggleCooldown - dt);
+    }
+    for (const wb of this.workbenches) {
+      if (wb.hitFlash > 0) wb.hitFlash = Math.max(0, wb.hitFlash - dt);
+      if (wb.useCooldown > 0) wb.useCooldown = Math.max(0, wb.useCooldown - dt);
+    }
+    for (const bw of this.boardedWindows) {
+      if (bw.hitFlash > 0) bw.hitFlash = Math.max(0, bw.hitFlash - dt);
+      const wx = bw.x + bw.w / 2;
+      const wy = bw.y + bw.h / 2;
+      const nearPlayer = Math.hypot(this.player.x - wx, this.player.y - wy) < 360;
+      if (!nearPlayer) continue;
+      if (bw.planks > 0) {
+        // Zombies outside chew through boards over time when player is nearby!
+        bw.breachTick -= dt * (this.bloodMoonTimer > 0 ? 1.55 : 0.72);
+        if (bw.breachTick <= 0 && this.enemies.length < 36) {
+          bw.breachTick = 6.2 + Math.random() * 3.0;
+          bw.planks = Math.max(0, bw.planks - 1);
+          bw.hitFlash = 0.14;
+          this.windowPlankStates.set(bw.id, bw.planks);
+          gameAudio.playBoardHit(bw.planks === 0);
+          this.spawnBurst(wx, wy, 8, '#a67449', 105, 0.3, 2.4);
+          if (bw.planks === 0) {
+            this.spawnFloat(wx, wy - 14, 'WINDOW BREACHED!', '#ff6b6b', 0.85);
+          }
+        }
+      } else if (this.enemies.length < 36 && this.wave >= 1) {
+        bw.spawnCooldown -= dt;
+        if (bw.spawnCooldown <= 0) {
+          bw.spawnCooldown = 11 + Math.random() * 4;
+          this.spawnEnemy(Math.random() < 0.35 ? 'runner' : 'shambler', 0, wx, wy + 18);
+          this.spawnBurst(wx, wy + 10, 6, '#7a5131', 90, 0.28, 2);
+        }
+      }
+    }
+  }
+
+  private tryInteractNearestLandmark(): boolean {
+    const p = this.player;
+
+    // 1. Escape Grate / Rooftop Hatch teleport pair
+    if (this.escapeCooldown <= 0) {
+      for (const g of this.escapeGrates) {
+        if (Math.hypot(p.x - g.x, p.y - g.y) < 42) {
+          this.escapeCooldown = 2.6;
+          this.spawnBurst(p.x, p.y, 12, '#8fa3ad', 120, 0.34, 3);
+          p.x = g.targetX;
+          p.y = g.targetY;
+          p.invuln = Math.max(p.invuln, 0.85);
+          this.camX = p.x;
+          this.camY = p.y;
+          gameAudio.playGrateEscape();
+          this.spawnRing(p.x, p.y, 38, '#7ce8da', 0.32, 2.5);
+          this.spawnBurst(p.x, p.y, 12, '#7ce8da', 120, 0.34, 2.5);
+          this.spawnFloat(p.x, p.y - 20, `${g.label} ESCAPE!`, '#7ce8da', 0.92);
+          return true;
+        }
+      }
+    }
+
+    // 2. Power Breaker Box (toggles street lighting ON / BLACKOUT)
+    for (const br of this.breakerBoxes) {
+      if (br.toggleCooldown > 0) continue;
+      if (Math.hypot(p.x - (br.x + br.w / 2), p.y - (br.y + br.h / 2)) < 46) {
+        this.togglePowerBreaker(br);
+        return true;
+      }
+    }
+
+    // 3. Salvage Workbench (upgrade equipped gun rarity OR craft ammo/bandage!)
+    for (const wb of this.workbenches) {
+      if (wb.usesLeft <= 0 || wb.useCooldown > 0) continue;
+      if (Math.hypot(p.x - (wb.x + wb.w / 2), p.y - (wb.y + wb.h / 2)) < 50) {
+        this.useWorkbench(wb);
+        return true;
+      }
+    }
+
+    // 4. Repair Boarded Window planks (+1 plank for 2 shards)
+    for (const bw of this.boardedWindows) {
+      if (bw.planks >= bw.maxPlanks) continue;
+      if (Math.hypot(p.x - (bw.x + bw.w / 2), p.y - (bw.y + bw.h / 2)) < 48) {
+        if (this.runShards >= 2) {
+          this.runShards -= 2;
+          bw.planks += 1;
+          bw.breachTick = 6.5;
+          bw.hitFlash = 0.12;
+          this.windowPlankStates.set(bw.id, bw.planks);
+          gameAudio.playBoardHit(false);
+          this.spawnBurst(bw.x + bw.w / 2, bw.y + bw.h / 2, 6, '#c49664', 85, 0.24, 2);
+          this.spawnFloat(bw.x + bw.w / 2, bw.y - 10, `BOARDED (${bw.planks}/3)`, '#e0b25c', 0.85);
+        } else {
+          this.spawnFloat(bw.x + bw.w / 2, bw.y - 10, 'NEED 2 SHARDS', '#e06a5e', 0.8);
+        }
+        return true;
+      }
+    }
+
+    // 5. Crack open Vending Machine
+    for (const vm of this.vendingMachines) {
+      if (!vm.opened && Math.hypot(p.x - (vm.x + vm.w / 2), p.y - (vm.y + vm.h / 2)) < 46) {
+        this.crackVendingMachine(vm);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private togglePowerBreaker(br: BreakerBox): void {
+    br.toggleCooldown = 0.7;
+    br.hitFlash = 0.18;
+    this.powerOn = !this.powerOn;
+    gameAudio.playBreakerToggle(this.powerOn);
+    this.spawnBurst(br.x + br.w / 2, br.y + br.h / 2, 8, this.powerOn ? '#ffe066' : '#70d6ff', 110, 0.25, 2.2);
+    this.showMapEvent(this.powerOn ? 'District Power Restored!' : 'Blackout Active · Lights Off');
+    this.spawnFloat(
+      br.x + br.w / 2,
+      br.y - 12,
+      this.powerOn ? 'POWER ON' : 'BLACKOUT',
+      this.powerOn ? '#ffe066' : '#70d6ff',
+      0.92
+    );
+  }
+
+  private useWorkbench(wb: Workbench): void {
+    wb.useCooldown = 0.5;
+    wb.hitFlash = 0.16;
+    const cx = wb.x + wb.w / 2;
+    const cy = wb.y + wb.h / 2;
+    const activeSlot = this.getActiveSlot();
+    const spareSlot = this.player.slots.find((s, i) => s !== null && i !== this.player.activeSlot);
+    const upgradeOrder: Array<'common' | 'uncommon' | 'rare' | 'epic'> = ['common', 'uncommon', 'rare', 'epic'];
+
+    // If holding a spare gun & active gun isn't max tier, salvage the spare gun to upgrade the active weapon!
+    if (activeSlot && spareSlot) {
+      const curRar = activeSlot.rarity ?? 'common';
+      const curIdx = upgradeOrder.indexOf(curRar);
+      if (curIdx < upgradeOrder.length - 1) {
+        const nextRar = upgradeOrder[curIdx + 1];
+        const spareIdx = this.player.slots.indexOf(spareSlot);
+        if (spareIdx !== -1) this.player.slots[spareIdx] = null;
+        activeSlot.rarity = nextRar;
+        wb.usesLeft -= 1;
+        this.workbenchUses.set(wb.id, wb.usesLeft);
+        gameAudio.playWorkbenchCraft();
+        this.spawnRing(cx, cy, 42, WEAPON_RARITIES[nextRar].color, 0.35, 3);
+        this.spawnBurst(cx, cy, 14, WEAPON_RARITIES[nextRar].color, 130, 0.36, 2.5);
+        this.spawnFloat(cx, wb.y - 12, `UPGRADED -> ${WEAPON_RARITIES[nextRar].label.toUpperCase()}!`, WEAPON_RARITIES[nextRar].color, 0.98);
+        this.emitHud(true);
+        return;
+      }
+    }
+
+    // Otherwise craft ammo + small medkit for 4 shards!
+    if (this.runShards >= 4) {
+      this.runShards -= 4;
+      wb.usesLeft -= 1;
+      this.workbenchUses.set(wb.id, wb.usesLeft);
+      gameAudio.playWorkbenchCraft();
+      this.spawnPickup(cx - 10, wb.y + wb.h + 14, 'ammo');
+      this.spawnPickup(cx + 10, wb.y + wb.h + 14, 'medkit');
+      this.spawnBurst(cx, cy, 10, '#e0b25c', 110, 0.3, 2.2);
+      this.spawnFloat(cx, wb.y - 12, 'CRAFTED SUPPLY!', '#6bd17b', 0.9);
+      this.emitHud(true);
+    } else {
+      this.spawnFloat(cx, wb.y - 12, 'NEED 4 SHARDS OR SPARE GUN', '#e0b25c', 0.8);
+    }
+  }
+
+  private updateLootContainers(dt: number): void {
+    const p = this.player;
+    for (const lc of this.lootContainers) {
+      if (lc.hitFlash > 0) lc.hitFlash = Math.max(0, lc.hitFlash - dt);
+      if (lc.opened) continue;
+      const cx = lc.x + lc.w / 2;
+      const cy = lc.y + lc.h / 2;
+      if (Math.hypot(p.x - cx, p.y - cy) < 34) {
+        lc.progress += dt / 0.32;
+        if (lc.progress >= 1) this.openLootContainer(lc);
+      } else {
+        lc.progress = Math.max(0, lc.progress - dt * 2);
+      }
+    }
+  }
+
+  private updateCrows(dt: number): void {
+    const p = this.player;
+    const firedRecently = this.player.muzzleFlash > 0.05;
+    for (let i = this.crows.length - 1; i >= 0; i--) {
+      const cr = this.crows[i];
+      cr.phase += dt;
+      if (cr.state === 'perched') {
+        cr.peckTimer -= dt;
+        if (cr.peckTimer <= 0) {
+          cr.peckTimer = 1.1 + Math.random() * 2.2;
+        }
+        const d = Math.hypot(p.x - cr.x, p.y - cr.y);
+        if (d < 112 || (firedRecently && d < 270)) {
+          cr.state = 'flying';
+          const awayA = Math.atan2(cr.y - p.y, cr.x - p.x) + (Math.random() - 0.5) * 0.9;
+          const spd = 165 + Math.random() * 55;
+          cr.vx = Math.cos(awayA) * spd;
+          cr.vy = Math.sin(awayA) * spd - 45;
+          this.spawnBurst(cr.x, cr.y, 3, '#22262e', 65, 0.45, 2.2);
+        }
+      } else {
+        cr.wingPhase += dt * 18;
+        cr.x += cr.vx * dt;
+        cr.y += cr.vy * dt;
+        if (Math.hypot(cr.x - p.x, cr.y - p.y) > 950) {
+          this.crows.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  private updateRoofFades(dt: number): void {
+    const p = this.player;
+    for (const chunk of this.loadedChunks.values()) {
+      for (const iz of chunk.interiorZones) {
+        const key = `${iz.x},${iz.y}`;
+        const inside =
+          p.x >= iz.x - 10 &&
+          p.x <= iz.x + iz.w + 10 &&
+          p.y >= iz.y - 26 &&
+          p.y <= iz.y + iz.h + 18;
+        const target = inside ? 0.1 : 0.92;
+        const cur = this.roofAlphas.get(key) ?? 0.92;
+        const next = cur + (target - cur) * Math.min(1, dt * 10);
+        this.roofAlphas.set(key, next);
+      }
+    }
+  }
+
+  private updateVolatileBursts(dt: number): void {
+    const p = this.player;
+    for (let i = this.volatileBursts.length - 1; i >= 0; i--) {
+      const vb = this.volatileBursts[i];
+      vb.timer -= dt;
+      if (vb.timer <= 0) {
+        this.spawnRing(vb.x, vb.y, vb.radius, '#ff4d6d', 0.32, 3.5);
+        this.spawnBurst(vb.x, vb.y, 14, '#ff4d6d', 155, 0.38, 3);
+        this.spawnBurst(vb.x, vb.y, 8, '#c874ff', 110, 0.32, 2.5);
+        this.addWorldShake(vb.x, vb.y, 5.5, 320);
+        if (Math.hypot(p.x - vb.x, p.y - vb.y) <= vb.radius + p.radius * 0.5) {
+          this.damagePlayer(16, vb.x, vb.y);
+        }
+        this.volatileBursts.splice(i, 1);
+      }
+    }
+  }
+
+  private isAmmoCriticallyLow(): boolean {
+    const active = this.getActiveSlot();
+    if (!active) return true;
+    const pack = WEAPON_AMMO_PACKS[active.id];
+    const total = active.ammo + active.reserveAmmo;
+    return total <= Math.max(pack.boxReserve, Math.ceil(this.getMaxAmmoForSlot(active) * 0.9));
+  }
+
+  private spawnRevealCache(
+    x: number,
+    y: number,
+    accent: string,
+    label: string,
+    duration: number,
+    rare: boolean,
+    onBurst: () => void
+  ): void {
+    gameAudio.playCacheTick(0);
+    this.revealCaches.push({
+      x,
+      y,
+      accent,
+      label,
+      timer: duration,
+      duration,
+      stage: 0,
+      rare,
+      onBurst,
+    });
+  }
+
+  private updateRevealCaches(dt: number): void {
+    for (let i = this.revealCaches.length - 1; i >= 0; i--) {
+      const rc = this.revealCaches[i];
+      rc.timer -= dt;
+      const pct = Math.min(1, 1 - rc.timer / rc.duration);
+      const nextStage = pct >= 0.68 ? 2 : pct >= 0.34 ? 1 : 0;
+      if (nextStage > rc.stage) {
+        rc.stage = nextStage;
+        gameAudio.playCacheTick(nextStage + (rc.rare ? 1 : 0));
+        this.spawnBurst(rc.x, rc.y - 4, rc.rare ? 5 : 3, rc.accent, 65 + nextStage * 22, 0.22, 2);
+      }
+      if (rc.timer <= 0) {
+        this.revealCaches.splice(i, 1);
+        gameAudio.playCacheBurst(rc.rare);
+        this.spawnRing(rc.x, rc.y, rc.rare ? 92 : 64, rc.accent, 0.42, rc.rare ? 3.5 : 2.5);
+        this.spawnBurst(rc.x, rc.y, rc.rare ? 22 : 12, rc.accent, 175, 0.45, rc.rare ? 3.2 : 2.4);
+        this.addWorldShake(rc.x, rc.y, rc.rare ? 6.5 : 3.5, 340);
+        rc.onBurst();
+      }
+    }
   }
 
   private updatePickups(dt: number): void {
     const p = this.player;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
-      pk.life -= dt;
+      if (pk.kind !== 'weapon_drop') {
+        pk.life -= dt;
+      }
       pk.bobPhase += dt * 4.5;
       if (pk.life <= 0) {
         this.pickups.splice(i, 1);
         continue;
       }
       const d = Math.hypot(p.x - pk.x, p.y - pk.y);
-      const magnetRange = this.relics.includes('magnet_coil') ? 135 : 54;
-      if (d < magnetRange) {
+      const magnetRange = pk.kind === 'weapon_drop' ? 32 : this.relics.includes('magnet_coil') ? 135 : 54;
+      if (d < magnetRange && !(pk.kind === 'ammo' && !this.getActiveSlot())) {
         const pullSpd = this.relics.includes('magnet_coil') ? 280 : 185;
         pk.x += ((p.x - pk.x) / (d || 1)) * pullSpd * dt;
         pk.y += ((p.y - pk.y) / (d || 1)) * pullSpd * dt;
       }
-      if (d < p.radius + 12) {
-        if (pk.kind === 'medkit') {
+      if (d < p.radius + 14) {
+        if (pk.kind === 'ammo') {
+          const held = p.slots.filter((s): s is WeaponSlotState => s !== null);
+          if (held.length === 0) continue; // Leave ammo on ground until player has a weapon!
+          let addedAny = 0;
+          for (const hs of held) {
+            const pack = WEAPON_AMMO_PACKS[hs.id];
+            const bonus = pk.amount ?? Math.round(pack.boxReserve * getArmoryScavengeBonuses(this.meta).ammoMult);
+            const before = hs.reserveAmmo;
+            hs.reserveAmmo = Math.min(this.getMaxReserveForSlot(hs), hs.reserveAmmo + bonus);
+            addedAny += hs.reserveAmmo - before;
+          }
+          if (addedAny <= 0) continue; // Already at max reserve!
+          gameAudio.playPickup('overdrive');
+          this.spawnFloat(pk.x, pk.y - 10, `+${addedAny} AMMO`, '#f0c858', 0.92);
+        } else if (pk.kind === 'weapon_drop') {
+          const wId: WeaponId = pk.weaponId ?? pickScavengeWeaponId(this.wave);
+          const rar: WeaponRarity = pk.rarity ?? 'common';
+          const rDef = WEAPON_RARITIES[rar];
+          const rLabel = rar !== 'common' ? `${rDef.label.toUpperCase()} ` : '';
+          const pack = WEAPON_AMMO_PACKS[wId];
+          const existingIdx = p.slots.findIndex((s) => s && s.id === wId);
+          if (existingIdx !== -1) {
+            const hs = p.slots[existingIdx]!;
+            const rarityOrder: Record<WeaponRarity, number> = { common: 0, uncommon: 1, rare: 2, epic: 3 };
+            let upgraded = false;
+            if (rarityOrder[rar] > rarityOrder[hs.rarity ?? 'common']) {
+              hs.rarity = rar;
+              hs.ammo = Math.max(hs.ammo, this.getMaxAmmoForSlot(hs));
+              upgraded = true;
+            }
+            const before = hs.reserveAmmo;
+            hs.reserveAmmo = Math.min(
+              this.getMaxReserveForSlot(hs),
+              hs.reserveAmmo + Math.round(pack.boxReserve * getArmoryScavengeBonuses(this.meta).ammoMult)
+            );
+            gameAudio.playPickup('overdrive');
+            this.spawnFloat(
+              pk.x,
+              pk.y - 12,
+              upgraded
+                ? `${rLabel}${WEAPONS[wId].name.toUpperCase()} UP!`
+                : `+${Math.max(0, hs.reserveAmmo - before)} ${WEAPONS[wId].name.toUpperCase()} AMMO`,
+              upgraded ? rDef.color : '#f0c858',
+              0.92
+            );
+          } else if (!p.slots[0]) {
+            const newSlot = this.createWeaponSlot(wId, 1, rar);
+            p.slots[0] = newSlot;
+            p.activeSlot = 0;
+            gameAudio.playWeaponSwap();
+            this.spawnFloat(pk.x, pk.y - 14, `FOUND ${rLabel}${WEAPONS[wId].name.toUpperCase()}!`, rDef.color, 1.0);
+          } else if (!p.slots[1]) {
+            const newSlot = this.createWeaponSlot(wId, 1, rar);
+            p.slots[1] = newSlot;
+            p.activeSlot = 1;
+            gameAudio.playWeaponSwap();
+            this.spawnFloat(pk.x, pk.y - 14, `FOUND ${rLabel}${WEAPONS[wId].name.toUpperCase()}!`, rDef.color, 1.0);
+          } else {
+            const cur = p.slots[p.activeSlot]!;
+            const prevId = cur.id;
+            const prevRarity = cur.rarity ?? 'common';
+            p.slots[p.activeSlot] = this.createWeaponSlot(wId, 1, rar);
+            gameAudio.playWeaponSwap();
+            this.spawnFloat(pk.x, pk.y - 14, `EQUIPPED ${rLabel}${WEAPONS[wId].name.toUpperCase()}`, rDef.color, 0.95);
+            this.spawnPickup(pk.x + 28, pk.y + 8, 'weapon_drop', prevId, undefined, prevRarity);
+          }
+          this.emitHud(true);
+        } else if (pk.kind === 'medkit') {
           gameAudio.playPickup('medkit');
           p.hp = Math.min(p.maxHp, p.hp + 30);
           this.spawnFloat(pk.x, pk.y - 10, '+30 HP', '#6bd17b', 1.0);
@@ -4803,8 +6338,13 @@ export class DuskwardEngine {
           gameAudio.playPickup('overdrive');
           p.overdriveTimer = 5.5;
           const slot = this.getActiveSlot();
-          slot.ammo = this.getMaxAmmoForSlot(slot);
-          slot.reloadTimer = 0;
+          if (slot) {
+            const needed = Math.max(0, this.getMaxAmmoForSlot(slot) - slot.ammo);
+            const load = Math.min(needed, slot.reserveAmmo);
+            slot.ammo += load;
+            slot.reserveAmmo -= load;
+            slot.reloadTimer = 0;
+          }
           this.spawnFloat(pk.x, pk.y - 10, 'OVERDRIVE!', '#ffd166', 1.05);
         } else if (pk.kind === 'molotov') {
           gameAudio.playPickup('overdrive');
@@ -5401,6 +6941,44 @@ export class DuskwardEngine {
       ctx.restore();
     }
 
+    // 2b2b2. Flammable Oil Slicks (iridescent unlit sheen or roaring chain-fire!)
+    for (const ol of this.oilSlicks) {
+      if (ol.x + ol.rx < visMinX - 20 || ol.x - ol.rx > visMaxX + 20 || ol.y + ol.ry < visMinY - 20 || ol.y - ol.ry > visMaxY + 20) continue;
+      ctx.save();
+      if (ol.burning) {
+        const flick = 0.85 + Math.sin(this.worldTime * 22 + ol.x) * 0.15;
+        ctx.fillStyle = 'rgba(26, 18, 16, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(ol.x, ol.y, ol.rx, ol.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 96, 36, ${0.58 * flick})`;
+        ctx.beginPath();
+        ctx.ellipse(ol.x, ol.y - 1, ol.rx * 0.92, ol.ry * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 214, 92, ${0.65 * flick})`;
+        ctx.beginPath();
+        ctx.ellipse(ol.x + Math.sin(this.worldTime * 14 + ol.y) * 3, ol.y - 2, ol.rx * 0.56, ol.ry * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(12, 13, 18, 0.78)';
+        ctx.beginPath();
+        ctx.ellipse(ol.x, ol.y, ol.rx, ol.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Subtle iridescent violet/teal fuel sheen
+        ctx.strokeStyle = 'rgba(116, 98, 168, 0.44)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(ol.x - 2, ol.y - 1, ol.rx * 0.72, ol.ry * 0.62, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(72, 162, 154, 0.34)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(ol.x + 3, ol.y + 1, ol.rx * 0.42, ol.ry * 0.36, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 2b2c. Timed Holdout Radio Flare / Vault Beacons
     for (const h of this.holdouts) {
       if (h.completed) continue;
@@ -5626,23 +7204,368 @@ export class DuskwardEngine {
     }
     ctx.globalAlpha = 1;
 
-    // 6. Pickups
+    // 6. Pickups + high-visibility ground glints (keeps minimal HUD uncluttered!)
     for (const pk of this.pickups) {
-      if (pk.life < 2.5 && Math.floor(this.worldTime * 10) % 2 === 0) continue;
+      if (pk.kind !== 'weapon_drop' && pk.life < 2.5 && Math.floor(this.worldTime * 10) % 2 === 0) continue;
       const bob = Math.sin(pk.bobPhase) * 2.5;
-      ctx.fillStyle =
-        pk.kind === 'medkit'
-          ? 'rgba(107, 209, 123, 0.3)'
-          : pk.kind === 'shard'
-            ? 'rgba(245, 166, 35, 0.32)'
-            : pk.kind === 'molotov'
-              ? 'rgba(255, 112, 67, 0.32)'
-              : 'rgba(69, 196, 176, 0.3)';
+      const glintColor =
+        pk.kind === 'weapon_drop'
+          ? WEAPON_RARITIES[pk.rarity ?? 'common'].color
+          : pk.kind === 'medkit'
+            ? '#6bd17b'
+            : pk.kind === 'ammo'
+              ? '#f0c858'
+              : pk.kind === 'shard'
+                ? '#ffd166'
+                : pk.kind === 'molotov'
+                  ? '#ff8a4c'
+                  : '#45c4b0';
+      const pulse = 0.55 + Math.sin(this.worldTime * 5.2 + pk.bobPhase) * 0.45;
+      ctx.save();
+      ctx.globalAlpha = 0.28 + pulse * 0.22;
+      ctx.fillStyle = glintColor;
       ctx.beginPath();
-      ctx.arc(pk.x, pk.y + 2, 12, 0, Math.PI * 2);
+      ctx.arc(pk.x, pk.y + 2, pk.kind === 'weapon_drop' ? 16 : 12, 0, Math.PI * 2);
       ctx.fill();
-      const sp = this.bank.pickups[pk.kind];
-      ctx.drawImage(sp, Math.round(pk.x - 8), Math.round(pk.y - 7 + bob), 16, 14);
+      // Subtle vertical beacon sliver so dropped gear & ammo pop on dark streets
+      ctx.globalAlpha = (pk.kind === 'weapon_drop' ? 0.3 : 0.16) * (0.65 + pulse * 0.35);
+      ctx.fillRect(Math.round(pk.x - 1), Math.round(pk.y - (pk.kind === 'weapon_drop' ? 28 : 18)), 2, pk.kind === 'weapon_drop' ? 28 : 18);
+      ctx.restore();
+
+      if (pk.kind === 'weapon_drop' && pk.weaponId && this.bank.weapons[pk.weaponId]) {
+        const wc = this.bank.weapons[pk.weaponId].canvas;
+        const sc = 1.15;
+        ctx.drawImage(wc, Math.round(pk.x - (wc.width * sc) / 2), Math.round(pk.y - (wc.height * sc) / 2 + bob), Math.round(wc.width * sc), Math.round(wc.height * sc));
+      } else {
+        const sp = this.bank.pickups[pk.kind];
+        ctx.drawImage(sp, Math.round(pk.x - 8), Math.round(pk.y - 7 + bob), 16, 14);
+      }
+
+      // Crisp rotating 4-point pixel sparkle diamond glint
+      const spR = 3 + pulse * (pk.kind === 'weapon_drop' && (pk.rarity === 'rare' || pk.rarity === 'epic') ? 4.5 : 2.8);
+      const gx = Math.round(pk.x + Math.cos(this.worldTime * 1.4 + pk.bobPhase) * 6);
+      const gy = Math.round(pk.y - 7 + bob);
+      ctx.save();
+      ctx.globalAlpha = 0.6 + pulse * 0.4;
+      ctx.fillStyle = '#fffef0';
+      ctx.fillRect(gx - Math.round(spR), gy, Math.round(spR * 2) + 1, 1);
+      ctx.fillRect(gx, gy - Math.round(spR), 1, Math.round(spR * 2) + 1);
+      ctx.fillStyle = glintColor;
+      ctx.fillRect(gx - 1, gy - 1, 3, 3);
+      ctx.restore();
+    }
+
+    // 6a. Distinct Ground Weapon Inspect Card when standing near a weapon_drop
+    if (this.state === 'PLAYING') {
+      let nearestDrop: Pickup | null = null;
+      let bestDist = 72;
+      for (const pk of this.pickups) {
+        if (pk.kind !== 'weapon_drop' || !pk.weaponId) continue;
+        const d = Math.hypot(pk.x - this.player.x, pk.y - this.player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearestDrop = pk;
+        }
+      }
+      if (nearestDrop && nearestDrop.weaponId) {
+        const wDef = WEAPONS[nearestDrop.weaponId];
+        const rarDef = WEAPON_RARITIES[nearestDrop.rarity ?? 'common'];
+        const activeSlot = this.getActiveSlot();
+        const estDmg = Math.round(wDef.damage * rarDef.damageMult * wDef.pellets);
+        const curDmg = activeSlot
+          ? Math.round(
+              WEAPONS[activeSlot.id].damage *
+                WEAPON_RARITIES[activeSlot.rarity ?? 'common'].damageMult *
+                WEAPONS[activeSlot.id].pellets
+            )
+          : 0;
+        const dmgDiff = activeSlot ? estDmg - curDmg : estDmg;
+        const cardW = 136;
+        const cardH = 44;
+        const cx = Math.round(nearestDrop.x - cardW / 2);
+        const cy = Math.round(nearestDrop.y - 68);
+        ctx.save();
+        ctx.fillStyle = 'rgba(12, 16, 20, 0.86)';
+        ctx.fillRect(cx, cy, cardW, cardH);
+        ctx.strokeStyle = rarDef.color;
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(cx + 0.5, cy + 0.5, cardW - 1, cardH - 1);
+        ctx.textAlign = 'left';
+        ctx.font = '700 8px Silkscreen, monospace';
+        ctx.fillStyle = rarDef.color;
+        const title = `${rarDef.id === 'common' ? '' : rarDef.label.toUpperCase() + ' '}${wDef.name}`;
+        ctx.fillText(title.slice(0, 21), cx + 6, cy + 12);
+        ctx.font = '600 7px monospace';
+        ctx.fillStyle = '#d4d0c2';
+        ctx.fillText(`DMG ${estDmg}`, cx + 6, cy + 23);
+        ctx.fillStyle = dmgDiff > 0 ? '#6bd17b' : dmgDiff < 0 ? '#e06a5e' : '#9e998b';
+        ctx.fillText(
+          activeSlot ? (dmgDiff > 0 ? `(+${dmgDiff})` : dmgDiff < 0 ? `(${dmgDiff})` : '(=)') : 'NEW',
+          cx + 46,
+          cy + 23
+        );
+        ctx.fillStyle = '#e0b25c';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(wDef.magSize * rarDef.magMult)} MAG`, cx + cardW - 6, cy + 23);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#a6b0b8';
+        ctx.fillText(rarDef.trait.slice(0, 24), cx + 6, cy + 35);
+        ctx.restore();
+      }
+    }
+
+    // 6a2. Interactive Vending Machines beside storefronts (bump/shoot to pop!)
+    for (const vm of this.vendingMachines) {
+      if (vm.x + vm.w < visMinX - 24 || vm.x > visMaxX + 24 || vm.y + vm.h < visMinY - 24 || vm.y > visMaxY + 24) continue;
+      const bodyColor = vm.theme === 'med' ? '#cfd8dc' : vm.theme === 'ammo' ? '#525b4a' : '#8c3b3b';
+      const glowColor = vm.theme === 'med' ? '#6bd17b' : vm.theme === 'ammo' ? '#f0c858' : '#70d6ff';
+      const flick = Math.sin(this.worldTime * 11 + vm.x) > -0.82;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.44)';
+      ctx.fillRect(Math.round(vm.x + 2), Math.round(vm.y + 4), vm.w, vm.h);
+      ctx.fillStyle = '#111419';
+      ctx.fillRect(Math.round(vm.x), Math.round(vm.y), vm.w, vm.h);
+      ctx.fillStyle = vm.hitFlash > 0 ? '#fff0bd' : bodyColor;
+      ctx.fillRect(Math.round(vm.x + 1), Math.round(vm.y + 1), vm.w - 2, vm.h - 2);
+      // Display glass window (glowing when intact, dark/cracked when popped)
+      if (vm.opened) {
+        ctx.fillStyle = '#1d2229';
+        ctx.fillRect(Math.round(vm.x + 3), Math.round(vm.y + 4), vm.w - 6, 13);
+        ctx.fillStyle = '#4c5866';
+        ctx.fillRect(Math.round(vm.x + 5), Math.round(vm.y + 8), 4, 1);
+        ctx.fillRect(Math.round(vm.x + 9), Math.round(vm.y + 9), 3, 2);
+      } else {
+        ctx.fillStyle = flick ? glowColor : '#2c3d47';
+        ctx.fillRect(Math.round(vm.x + 3), Math.round(vm.y + 4), vm.w - 6, 13);
+        // Stock rows inside glowing glass
+        ctx.fillStyle = 'rgba(14, 18, 24, 0.55)';
+        ctx.fillRect(Math.round(vm.x + 3), Math.round(vm.y + 8), vm.w - 6, 1);
+        ctx.fillRect(Math.round(vm.x + 3), Math.round(vm.y + 12), vm.w - 6, 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.fillRect(Math.round(vm.x + 4), Math.round(vm.y + 5), 4, 3);
+        if (flick) {
+          ctx.globalAlpha = 0.14;
+          ctx.fillStyle = glowColor;
+          ctx.fillRect(Math.round(vm.x - 4), Math.round(vm.y + vm.h - 2), vm.w + 8, 12);
+          ctx.globalAlpha = 1;
+        }
+      }
+      // Dispense slot
+      ctx.fillStyle = '#14181f';
+      ctx.fillRect(Math.round(vm.x + 4), Math.round(vm.y + vm.h - 6), vm.w - 8, 4);
+      if (!vm.opened && vm.progress > 0) {
+        ctx.fillStyle = '#0e1116';
+        ctx.fillRect(Math.round(vm.x - 1), Math.round(vm.y - 6), vm.w + 2, 4);
+        ctx.fillStyle = glowColor;
+        ctx.fillRect(Math.round(vm.x), Math.round(vm.y - 5), Math.round(vm.w * vm.progress), 2);
+      } else if (!vm.opened && this.state === 'PLAYING' && Math.hypot(this.player.x - (vm.x + vm.w / 2), this.player.y - (vm.y + vm.h / 2)) < 56) {
+        this.drawWorldPrompt(ctx, vm.x + vm.w / 2, vm.y - 10, 'E', 'LOOT', glowColor);
+      }
+      ctx.restore();
+    }
+
+    // 6a3. Destructible Boarded Windows on Storefronts
+    for (const bw of this.boardedWindows) {
+      if (bw.x + bw.w < visMinX - 24 || bw.x > visMaxX + 24 || bw.y + bw.h < visMinY - 24 || bw.y > visMaxY + 24) continue;
+      ctx.save();
+      // Dark interior frame
+      ctx.fillStyle = '#12151a';
+      ctx.fillRect(Math.round(bw.x), Math.round(bw.y), bw.w, bw.h);
+      ctx.fillStyle = bw.planks === 0 ? '#2b181a' : '#2d454d';
+      ctx.fillRect(Math.round(bw.x + 2), Math.round(bw.y + 2), bw.w - 4, bw.h - 4);
+      // Wooden planks nailed across window
+      for (let pi = 0; pi < bw.planks; pi++) {
+        ctx.fillStyle = bw.hitFlash > 0 ? '#ffe6a3' : pi % 2 === 0 ? '#a67449' : '#8a5d36';
+        ctx.fillRect(Math.round(bw.x - 1), Math.round(bw.y + 1 + pi * 3.5), bw.w + 2, 3);
+        ctx.fillStyle = '#241c14';
+        ctx.fillRect(Math.round(bw.x + 2), Math.round(bw.y + 2 + pi * 3.5), 1, 1);
+        ctx.fillRect(Math.round(bw.x + bw.w - 3), Math.round(bw.y + 2 + pi * 3.5), 1, 1);
+      }
+      if (
+        bw.planks < bw.maxPlanks &&
+        this.state === 'PLAYING' &&
+        Math.hypot(this.player.x - (bw.x + bw.w / 2), this.player.y - (bw.y + bw.h / 2)) < 58
+      ) {
+        this.drawWorldPrompt(ctx, bw.x + bw.w / 2, bw.y - 11, 'E', bw.planks === 0 ? 'BOARD (2)' : 'FIX (2)', '#e0b25c');
+      }
+      ctx.restore();
+    }
+
+    // 6a4. Power Breaker Boxes (ON / BLACKOUT lighting switch!)
+    for (const br of this.breakerBoxes) {
+      if (br.x + br.w < visMinX - 24 || br.x > visMaxX + 24 || br.y + br.h < visMinY - 24 || br.y > visMaxY + 24) continue;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillRect(Math.round(br.x + 2), Math.round(br.y + 3), br.w, br.h);
+      ctx.fillStyle = '#111419';
+      ctx.fillRect(Math.round(br.x), Math.round(br.y), br.w, br.h);
+      ctx.fillStyle = br.hitFlash > 0 ? '#fff0bd' : '#5e6b73';
+      ctx.fillRect(Math.round(br.x + 1), Math.round(br.y + 1), br.w - 2, br.h - 2);
+      // Status indicator LED + hazard bolt stripe
+      ctx.fillStyle = this.powerOn ? '#ffe066' : '#e05a4f';
+      ctx.fillRect(Math.round(br.x + 4), Math.round(br.y + 4), 4, 4);
+      ctx.fillStyle = '#1c2228';
+      ctx.fillRect(Math.round(br.x + 4), Math.round(br.y + 11), br.w - 8, 6);
+      ctx.fillStyle = this.powerOn ? '#6bd17b' : '#4a555e';
+      ctx.fillRect(Math.round(br.x + 5), Math.round(br.y + (this.powerOn ? 12 : 14)), br.w - 10, 2);
+      if (this.state === 'PLAYING' && Math.hypot(this.player.x - (br.x + br.w / 2), this.player.y - (br.y + br.h / 2)) < 56) {
+        this.drawWorldPrompt(ctx, br.x + br.w / 2, br.y - 11, 'E', this.powerOn ? 'LIGHTS OFF' : 'POWER ON', this.powerOn ? '#ffe066' : '#70d6ff');
+      }
+      ctx.restore();
+    }
+
+    // 6a5. Salvage Workbenches (salvage spare gun -> rarity upgrade, or craft supplies!)
+    for (const wb of this.workbenches) {
+      if (wb.x + wb.w < visMinX - 28 || wb.x > visMaxX + 28 || wb.y + wb.h < visMinY - 28 || wb.y > visMaxY + 28) continue;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(Math.round(wb.x + 2), Math.round(wb.y + 4), wb.w, wb.h);
+      ctx.fillStyle = '#111419';
+      ctx.fillRect(Math.round(wb.x), Math.round(wb.y), wb.w, wb.h);
+      ctx.fillStyle = wb.hitFlash > 0 ? '#ffe6a3' : '#7a5436';
+      ctx.fillRect(Math.round(wb.x + 1), Math.round(wb.y + 1), wb.w - 2, wb.h - 2);
+      ctx.fillStyle = '#9e7049';
+      ctx.fillRect(Math.round(wb.x + 2), Math.round(wb.y + 2), wb.w - 4, 5);
+      // Blueprint mat + wrench detail
+      ctx.fillStyle = '#3c6e8c';
+      ctx.fillRect(Math.round(wb.x + 5), Math.round(wb.y + 4), 10, 8);
+      ctx.fillStyle = '#b4c2cc';
+      ctx.fillRect(Math.round(wb.x + 19), Math.round(wb.y + 5), 8, 2);
+      ctx.fillRect(Math.round(wb.x + 21), Math.round(wb.y + 9), 5, 3);
+      // Uses dots
+      for (let ui = 0; ui < wb.usesLeft; ui++) {
+        ctx.fillStyle = '#e0b25c';
+        ctx.fillRect(Math.round(wb.x + 5 + ui * 6), Math.round(wb.y + wb.h - 3), 3, 2);
+      }
+      if (wb.usesLeft > 0 && this.state === 'PLAYING' && Math.hypot(this.player.x - (wb.x + wb.w / 2), this.player.y - (wb.y + wb.h / 2)) < 58) {
+        const hasSpare = this.player.slots.some((s, idx) => s !== null && idx !== this.player.activeSlot);
+        this.drawWorldPrompt(ctx, wb.x + wb.w / 2, wb.y - 11, 'E', hasSpare ? 'UPGRADE' : 'CRAFT (4)', '#e0b25c');
+      }
+      ctx.restore();
+    }
+
+    // 6a6. Linked Sewer Grates & Rooftop Escape Hatches
+    for (const g of this.escapeGrates) {
+      if (g.x < visMinX - 30 || g.x > visMaxX + 30 || g.y < visMinY - 30 || g.y > visMaxY + 30) continue;
+      ctx.save();
+      ctx.fillStyle = '#11161a';
+      ctx.beginPath();
+      ctx.arc(Math.round(g.x), Math.round(g.y), 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = this.escapeCooldown > 0 ? '#4d5861' : '#58a89d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(Math.round(g.x), Math.round(g.y), 12, 0, Math.PI * 2);
+      ctx.stroke();
+      // Iron grate bars
+      ctx.fillStyle = '#3c4852';
+      for (let bx = -7; bx <= 7; bx += 4) {
+        ctx.fillRect(Math.round(g.x + bx), Math.round(g.y - 9), 2, 18);
+      }
+      if (this.escapeCooldown <= 0 && this.state === 'PLAYING' && Math.hypot(this.player.x - g.x, this.player.y - g.y) < 54) {
+        this.drawWorldPrompt(ctx, g.x, g.y - 22, 'E', g.label, '#7ce8da');
+      }
+      ctx.restore();
+    }
+
+    // 6b. Lootable Lockers & Shelves inside open interiors
+    for (const lc of this.lootContainers) {
+      if (lc.x + lc.w < visMinX - 24 || lc.x > visMaxX + 24 || lc.y + lc.h < visMinY - 24 || lc.y > visMaxY + 24) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(Math.round(lc.x + 2), Math.round(lc.y + 4), lc.w, lc.h);
+      ctx.fillStyle = '#12151a';
+      ctx.fillRect(Math.round(lc.x), Math.round(lc.y), lc.w, lc.h);
+      if (lc.kind === 'locker') {
+        ctx.fillStyle = lc.opened ? '#262b33' : lc.hitFlash > 0 ? '#dbe5f0' : '#4f6270';
+        ctx.fillRect(Math.round(lc.x + 2), Math.round(lc.y + 2), lc.w - 4, lc.h - 4);
+        ctx.fillStyle = lc.opened ? '#171a20' : '#394854';
+        ctx.fillRect(Math.round(lc.x + 4), Math.round(lc.y + 4), lc.w - 8, 5);
+        if (!lc.opened) {
+          ctx.fillStyle = '#d4a64a';
+          ctx.fillRect(Math.round(lc.x + lc.w - 6), Math.round(lc.y + 8), 2, 4);
+        }
+      } else {
+        ctx.fillStyle = lc.opened ? '#362c24' : lc.hitFlash > 0 ? '#f0dec0' : '#73573d';
+        ctx.fillRect(Math.round(lc.x + 2), Math.round(lc.y + 2), lc.w - 4, lc.h - 4);
+        if (!lc.opened) {
+          ctx.fillStyle = '#b54a42';
+          ctx.fillRect(Math.round(lc.x + 4), Math.round(lc.y + 4), 6, 5);
+          ctx.fillStyle = '#d4a64a';
+          ctx.fillRect(Math.round(lc.x + 12), Math.round(lc.y + 4), 7, 5);
+          ctx.fillStyle = '#589978';
+          ctx.fillRect(Math.round(lc.x + 20), Math.round(lc.y + 5), 4, 4);
+        }
+      }
+      if (!lc.opened) {
+        const gPulse = 0.45 + Math.sin(this.worldTime * 4.6 + lc.x) * 0.4;
+        ctx.fillStyle = `rgba(240, 200, 88, ${gPulse})`;
+        ctx.fillRect(Math.round(lc.x + lc.w / 2 - 2), Math.round(lc.y - 4), 4, 2);
+        if (lc.progress > 0) {
+          ctx.strokeStyle = '#ffd166';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(lc.x + lc.w / 2, lc.y + lc.h / 2, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lc.progress);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 6c. Telegraphed Volatile Tier 3 Death Bursts
+    for (const vb of this.volatileBursts) {
+      const pct = 1 - Math.max(0, vb.timer / vb.maxTimer);
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 70, 96, ${0.12 + pct * 0.22})`;
+      ctx.beginPath();
+      ctx.arc(vb.x, vb.y, vb.radius * (0.35 + pct * 0.65), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ff4d6d';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(vb.x, vb.y, vb.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 6d. Multi-Stage Anticipation Reveal Caches (shake/glint -> latch pop -> burst)
+    for (const rc of this.revealCaches) {
+      const pct = Math.min(1, 1 - rc.timer / rc.duration);
+      const shake = (1 + rc.stage * 1.4) * Math.sin(this.worldTime * (34 + rc.stage * 18));
+      const popLift = rc.stage === 2 ? -5 : rc.stage === 1 ? -2 : 0;
+      ctx.save();
+      ctx.translate(rc.x + shake, rc.y + popLift);
+      // Warm radial glint glow behind cache
+      ctx.globalAlpha = 0.2 + pct * 0.48;
+      ctx.fillStyle = rc.accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12 + pct * 18, 0, Math.PI * 2);
+      ctx.fill();
+      // Rotating star glint ring
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = rc.accent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+      ctx.stroke();
+      // Crate/locker silhouette pulsing open
+      ctx.fillStyle = '#1b1f23';
+      ctx.fillRect(-10, -7, 20, 14);
+      ctx.strokeStyle = rc.stage >= 2 ? '#fff4cc' : rc.accent;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-10, -7, 20, 14);
+      // Latch pop bar
+      ctx.fillStyle = rc.accent;
+      ctx.fillRect(-3, -2 - (rc.stage >= 1 ? 3 : 0), 6, 4);
+      // Crisp diegetic label so players immediately anticipate what is opening
+      ctx.globalAlpha = 0.92;
+      ctx.font = 'bold 6px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.85)';
+      ctx.fillText(rc.label, 0, 19);
+      ctx.fillStyle = rc.stage >= 2 ? '#fff4cc' : rc.accent;
+      ctx.fillText(rc.label, 0, 18);
+      ctx.restore();
     }
 
     // 7. Interactive Barrels & Breakable Crates
@@ -5907,7 +7830,7 @@ export class DuskwardEngine {
         const tx = b.x - nx * Math.max(10, Math.min(28, tailLen * 1.45));
         const ty = b.y - ny * Math.max(10, Math.min(28, tailLen * 1.45));
 
-        ctx.strokeStyle = b.empowered ? 'rgba(255, 232, 130, 0.72)' : 'rgba(255, 210, 118, 0.45)';
+        ctx.strokeStyle = b.evolved ? 'rgba(255, 232, 130, 0.72)' : 'rgba(255, 210, 118, 0.45)';
         ctx.lineWidth = Math.max(2, b.radius * 1.15);
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -5926,7 +7849,7 @@ export class DuskwardEngine {
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.radius + 0.9, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = b.empowered ? '#fff5b8' : b.color;
+        ctx.fillStyle = b.evolved ? '#fff5b8' : b.color;
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
         ctx.fill();
@@ -5943,6 +7866,21 @@ export class DuskwardEngine {
     }
 
     for (const g of this.acidGlobs) {
+      // Landing ring telegraph so player can dodge incoming spore/acid lobs cleanly
+      ctx.save();
+      ctx.strokeStyle = `rgba(182, 232, 92, ${0.32 + g.progress * 0.55})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(g.targetX, g.targetY, 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = `rgba(140, 224, 79, ${0.06 + g.progress * 0.14})`;
+      ctx.beginPath();
+      ctx.arc(g.targetX, g.targetY, 26 * g.progress, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
       const arc = Math.sin(g.progress * Math.PI) * 34;
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       ctx.beginPath();
@@ -5959,7 +7897,137 @@ export class DuskwardEngine {
     }
     ctx.globalAlpha = 1;
 
-    // 11. Pre-baked Streetlamp Glow Blits (skips shattered lamps so areas genuinely darken!)
+    // 10b. Smooth-fading open-interior roofs & flickering neon/painted signs (drawn OVER actors!)
+    for (const chunk of this.loadedChunks.values()) {
+      for (const iz of chunk.interiorZones) {
+        if (iz.x + iz.w < visMinX - 40 || iz.x > visMaxX + 40 || iz.y + iz.h < visMinY - 40 || iz.y > visMaxY + 40) continue;
+        const rAlpha = this.roofAlphas.get(`${iz.x},${iz.y}`) ?? 0.92;
+        const rx = iz.x;
+        const ry = iz.y - 22;
+        const rw = iz.w;
+        const rh = iz.h + 22;
+
+        // Realistic irregular neon sign flicker
+        const flickWave =
+          Math.sin(this.worldTime * 7.3 + iz.signSeed) *
+          Math.sin(this.worldTime * 19.1 + iz.signSeed * 0.37);
+        const signOn = flickWave > -0.78;
+        const signAlpha = signOn ? 0.92 : 0.25;
+
+        // Subtle colored doorway glow spilling onto concrete below
+        if (signOn) {
+          ctx.save();
+          ctx.globalAlpha = 0.14;
+          ctx.fillStyle = iz.signColor;
+          ctx.fillRect(Math.round(rx + 18), Math.round(ry + rh - 4), rw - 36, 18);
+          ctx.restore();
+        }
+
+        // Smoothly fading roof parapet with gravel depth, spinning HVAC unit, skylight & striped awning overhang
+        if (rAlpha > 0.04) {
+          ctx.save();
+          ctx.globalAlpha = rAlpha;
+          // Grounded front lip shadow
+          ctx.fillStyle = 'rgba(8, 10, 14, 0.34)';
+          ctx.fillRect(Math.round(rx), Math.round(ry + rh + 1), rw, 5);
+          ctx.fillStyle = '#0e1014';
+          ctx.fillRect(Math.round(rx - 2), Math.round(ry - 2), rw + 4, rh + 4);
+          ctx.fillStyle = iz.trimColor;
+          ctx.fillRect(Math.round(rx), Math.round(ry), rw, rh);
+          ctx.fillStyle = 'rgba(18, 20, 26, 0.25)';
+          ctx.fillRect(Math.round(rx + 4), Math.round(ry + rh - 5), rw - 8, 3);
+          ctx.fillStyle = iz.roofColor;
+          ctx.fillRect(Math.round(rx + 5), Math.round(ry + 5), rw - 10, rh - 10);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+          ctx.fillRect(Math.round(rx + 9), Math.round(ry + 9), rw - 18, Math.max(8, rh - 26));
+          // Rooftop HVAC unit with subtly rotating fan blades
+          ctx.fillStyle = '#181c22';
+          ctx.fillRect(Math.round(rx + 14), Math.round(ry + 12), 24, 16);
+          ctx.fillStyle = '#68717e';
+          ctx.fillRect(Math.round(rx + 15), Math.round(ry + 13), 22, 14);
+          ctx.fillStyle = '#1f252e';
+          ctx.fillRect(Math.round(rx + 19), Math.round(ry + 15), 14, 10);
+          const fanStep = Math.floor(this.worldTime * 6 + iz.signSeed) % 2;
+          ctx.fillStyle = '#8b95a3';
+          if (fanStep === 0) {
+            ctx.fillRect(Math.round(rx + 25), Math.round(ry + 16), 2, 8);
+            ctx.fillRect(Math.round(rx + 22), Math.round(ry + 19), 8, 2);
+          } else {
+            ctx.fillRect(Math.round(rx + 23), Math.round(ry + 17), 6, 2);
+            ctx.fillRect(Math.round(rx + 24), Math.round(ry + 19), 4, 2);
+          }
+          // Skylight glass frame + diagonal glint
+          ctx.fillStyle = '#151920';
+          ctx.fillRect(Math.round(rx + rw - 44), Math.round(ry + 14), 26, 14);
+          ctx.fillStyle = '#4e7688';
+          ctx.fillRect(Math.round(rx + rw - 42), Math.round(ry + 16), 22, 10);
+          ctx.fillStyle = 'rgba(205, 236, 248, 0.32)';
+          ctx.fillRect(Math.round(rx + rw - 40), Math.round(ry + 17), 7, 5);
+          // Roof conduit pipe seam
+          ctx.fillStyle = '#5a6370';
+          ctx.fillRect(Math.round(rx + 38), Math.round(ry + 19), Math.max(8, rw - 82), 2);
+          // Striped front overhang awning lip
+          ctx.fillStyle = '#14171c';
+          ctx.fillRect(Math.round(rx + 6), Math.round(ry + rh - 6), rw - 12, 6);
+          for (let ax = rx + 8; ax < rx + rw - 10; ax += 10) {
+            const stripe = Math.floor((ax - rx) / 10) % 2 === 0;
+            ctx.fillStyle = stripe ? iz.signColor : '#d4c6ae';
+            ctx.fillRect(Math.round(ax), Math.round(ry + rh - 5), 5, 4);
+          }
+          ctx.restore();
+        }
+
+        // Flickering storefront/chapel/booth/penthouse sign on front lip
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.35, rAlpha) * signAlpha;
+        const sw = Math.max(46, iz.signText.length * 8 + 14);
+        const sx = Math.round(rx + rw / 2 - sw / 2);
+        const sy = Math.round(ry + rh - 15);
+        ctx.fillStyle = '#12151a';
+        ctx.fillRect(sx, sy, sw, 14);
+        ctx.strokeStyle = iz.signColor;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, 13);
+        ctx.font = '700 8px Silkscreen, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = iz.signColor;
+        ctx.fillText(iz.signText, Math.round(rx + rw / 2), sy + 10);
+        ctx.restore();
+      }
+    }
+
+    // 10c. Ambient perched & startled flying pixel crows
+    for (const cr of this.crows) {
+      if (cr.x < visMinX - 30 || cr.x > visMaxX + 30 || cr.y < visMinY - 30 || cr.y > visMaxY + 30) continue;
+      ctx.save();
+      ctx.translate(Math.round(cr.x), Math.round(cr.y));
+      if (cr.state === 'perched') {
+        const peck = cr.peckTimer < 0.16 ? 2 : 0;
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.fillRect(-4, 2, 8, 3);
+        ctx.fillStyle = '#161920';
+        ctx.fillRect(-4, -3 + peck, 7, 5);
+        ctx.fillStyle = '#2d3340';
+        ctx.fillRect(-3, -2 + peck, 4, 3);
+        ctx.fillStyle = '#d4a64a';
+        ctx.fillRect(3, -2 + peck, 2, 2);
+      } else {
+        const flap = Math.sin(cr.wingPhase) * 5;
+        ctx.fillStyle = '#12151b';
+        ctx.fillRect(-3, -2, 6, 4);
+        ctx.strokeStyle = '#1e232e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-2, 0);
+        ctx.lineTo(-9, flap);
+        ctx.moveTo(2, 0);
+        ctx.lineTo(9, flap);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 11. Pre-baked Streetlamp Glow Blits (respects power breaker box ON/BLACKOUT!)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const lamp of this.loadedLamps) {
@@ -5972,10 +8040,18 @@ export class DuskwardEngine {
       ) {
         continue;
       }
+      if (!this.powerOn) {
+        // Emergency amber flicker during blackout
+        if (Math.sin(this.worldTime * 8 + lamp.phase) < 0.72) continue;
+        ctx.globalAlpha = 0.25;
+      } else {
+        ctx.globalAlpha = 1;
+      }
       const flicker = 0.94 + Math.sin(this.worldTime * 5.2 + lamp.phase) * 0.05;
       const d = lamp.radius * 2 * flicker;
       ctx.drawImage(this.bank.lampGlow, lamp.x - d / 2, lamp.y - d / 2, d, d);
     }
+    ctx.globalAlpha = 1;
     if (this.state === 'PLAYING' && this.player.muzzleFlash > 0) {
       const fx = this.player.x + Math.cos(this.player.angle) * 20;
       const fy = this.player.y + Math.sin(this.player.angle) * 20;
@@ -6003,29 +8079,20 @@ export class DuskwardEngine {
     }
     ctx.globalAlpha = 1;
 
-    // 14. In-world Active Reload Timing Bar right above survivor!
+    // 14. Clean in-world reload progress bar (no active-reload timing notch)
     if (this.state === 'PLAYING') {
       const slot = this.getActiveSlot();
-      if (slot.reloadTimer > 0) {
-        const bw = 38;
+      if (slot && slot.reloadTimer > 0) {
+        const bw = 34;
         const bx = Math.round(this.player.x - bw / 2);
         const by = Math.round(this.player.y - 26);
         const prog = 1 - slot.reloadTimer / slot.reloadTotal;
         ctx.fillStyle = '#11141e';
-        ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
-        ctx.fillStyle = '#333b52';
-        ctx.fillRect(bx, by, bw, 5);
-        // Sweet spot window
-        ctx.fillStyle = slot.activeReloadFailed ? '#7d3b3b' : '#ffd166';
-        ctx.fillRect(
-          Math.round(bx + bw * slot.windowStart),
-          by,
-          Math.max(4, Math.round(bw * (slot.windowEnd - slot.windowStart))),
-          5
-        );
-        // Moving cursor pip
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(Math.round(bx + bw * prog) - 1, by - 1, 2, 7);
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
+        ctx.fillStyle = '#2d3338';
+        ctx.fillRect(bx, by, bw, 4);
+        ctx.fillStyle = '#ddd9cc';
+        ctx.fillRect(bx, by, Math.round(bw * prog), 4);
       }
     }
 
@@ -6038,7 +8105,7 @@ export class DuskwardEngine {
       ctx.fillRect(cx + 3, cy - 1, 6, 3);
       ctx.fillRect(cx - 1, cy - 8, 3, 6);
       ctx.fillRect(cx - 1, cy + 3, 3, 6);
-      ctx.fillStyle = this.getActiveSlot().empowered ? '#ffd166' : this.player.recoil > 1.5 ? '#ff944d' : '#45c4b0';
+      ctx.fillStyle = this.player.recoil > 1.5 ? '#ff944d' : this.getActiveSlot() ? '#45c4b0' : '#ddd9cc';
       ctx.fillRect(cx - 7, cy, 4, 1);
       ctx.fillRect(cx + 3, cy, 4, 1);
       ctx.fillRect(cx, cy - 7, 1, 4);
@@ -6315,9 +8382,9 @@ export class DuskwardEngine {
     ctx.translate(0, Math.round(walkBob * 0.6));
     ctx.rotate(p.angle);
 
-    // Subtle tactical aim line for cleaner bullet trajectory clarity
-    if (this.state === 'PLAYING' && !this.cutscene) {
-      ctx.strokeStyle = slot.empowered ? 'rgba(232, 194, 102, 0.28)' : 'rgba(221, 217, 204, 0.14)';
+    // Subtle tactical aim line only when armed
+    if (slot && this.state === 'PLAYING' && !this.cutscene) {
+      ctx.strokeStyle = 'rgba(221, 217, 204, 0.14)';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 6]);
       ctx.beginPath();
@@ -6328,49 +8395,75 @@ export class DuskwardEngine {
     }
 
     if (flip) ctx.scale(1, -1);
-    const ws = slot.evolved ? this.bank.evolvedWeapons[slot.id] : this.bank.weapons[slot.id];
-    const wScale = slot.evolved ? 1.54 : 1.42;
-    const wW = ws.canvas.width * wScale;
-    const wH = ws.canvas.height * wScale;
-    const wx = Math.round(4 - p.recoil * 1.15);
-    const recoilTilt = -Math.min(0.28, p.recoil * 0.048);
-    ctx.save();
-    ctx.translate(wx, -3);
-    ctx.rotate(recoilTilt);
-    ctx.drawImage(ws.canvas, 0, Math.round(-wH / 2 + 2), Math.round(wW), Math.round(wH));
-    ctx.restore();
-
-    // Chained melee weapon slash / shove arc (Knife -> Machete -> Fire Axe -> Ripper Chainsaw)!
-    if (this.shoveSlashTimer > 0) {
-      const mDef = MELEE_WEAPONS[this.meleeId];
-      const maxT = this.meleeId === 'chainsaw' ? 0.28 : 0.22;
-      const t = this.shoveSlashTimer / maxT;
-      const arcR = mDef.reach * 0.72 + (1 - t) * 18;
+    let wx = Math.round(4 - p.recoil * 1.15);
+    let wW = 14;
+    if (slot) {
+      const ws = slot.evolved ? this.bank.evolvedWeapons[slot.id] : this.bank.weapons[slot.id];
+      const wScale = slot.evolved ? 1.54 : 1.42;
+      wW = ws.canvas.width * wScale;
+      const wH = ws.canvas.height * wScale;
+      const recoilTilt = -Math.min(0.28, p.recoil * 0.048);
       ctx.save();
-      ctx.rotate(this.shoveSlashAngle - p.angle);
-      ctx.globalAlpha = Math.min(1, t * 1.25);
-      ctx.strokeStyle = this.relics.includes('ember_heart') ? '#ff944d' : mDef.slashColor;
-      ctx.lineWidth = (this.meleeId === 'chainsaw' ? 9 : this.meleeId === 'fire_axe' ? 7 : 5) * t + 1;
-      ctx.beginPath();
-      ctx.arc(0, 0, arcR, -mDef.halfCone * 0.9, mDef.halfCone * 0.9);
-      ctx.stroke();
-      ctx.strokeStyle = this.meleeId === 'chainsaw' ? '#ffd166' : '#ffffff';
-      ctx.lineWidth = 2.2 * t;
-      ctx.setLineDash(this.meleeId === 'chainsaw' ? [6, 4] : []);
-      ctx.beginPath();
-      ctx.arc(0, 0, arcR + 6, -mDef.halfCone * 0.76, mDef.halfCone * 0.76);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.translate(wx, -3);
+      ctx.rotate(recoilTilt);
+      ctx.drawImage(ws.canvas, 0, Math.round(-wH / 2 + 2), Math.round(wW), Math.round(wH));
       ctx.restore();
+    } else if (this.shoveSlashTimer > 0) {
+      // Bare-handed push fists thrust outward
+      const thrust = (this.shoveSlashTimer / 0.16) * 8;
+      ctx.fillStyle = '#141019';
+      ctx.fillRect(Math.round(8 + thrust), -6, 6, 5);
+      ctx.fillRect(Math.round(8 + thrust), 1, 6, 5);
+      ctx.fillStyle = '#e5b892';
+      ctx.fillRect(Math.round(9 + thrust), -5, 4, 3);
+      ctx.fillRect(Math.round(9 + thrust), 2, 4, 3);
+    }
+
+    // Bare-handed push arc OR armed chained melee weapon slash
+    if (this.shoveSlashTimer > 0) {
+      if (!slot) {
+        const t = this.shoveSlashTimer / 0.16;
+        const arcR = 24 + (1 - t) * 18;
+        ctx.save();
+        ctx.rotate(this.shoveSlashAngle - p.angle);
+        ctx.globalAlpha = Math.min(1, t * 0.9);
+        ctx.strokeStyle = '#d9d3c3';
+        ctx.lineWidth = 3 * t + 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, -0.78, 0.78);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const mDef = MELEE_WEAPONS[this.meleeId];
+        const maxT = this.meleeId === 'chainsaw' ? 0.28 : 0.22;
+        const t = this.shoveSlashTimer / maxT;
+        const arcR = mDef.reach * 0.72 + (1 - t) * 18;
+        ctx.save();
+        ctx.rotate(this.shoveSlashAngle - p.angle);
+        ctx.globalAlpha = Math.min(1, t * 1.25);
+        ctx.strokeStyle = this.relics.includes('ember_heart') ? '#ff944d' : mDef.slashColor;
+        ctx.lineWidth = (this.meleeId === 'chainsaw' ? 9 : this.meleeId === 'fire_axe' ? 7 : 5) * t + 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, -mDef.halfCone * 0.9, mDef.halfCone * 0.9);
+        ctx.stroke();
+        ctx.strokeStyle = this.meleeId === 'chainsaw' ? '#ffd166' : '#ffffff';
+        ctx.lineWidth = 2.2 * t;
+        ctx.setLineDash(this.meleeId === 'chainsaw' ? [6, 4] : []);
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR + 6, -mDef.halfCone * 0.76, mDef.halfCone * 0.76);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
 
     // Sharp directional muzzle flash petal on shot
-    if (p.muzzleFlash > 0) {
+    if (slot && p.muzzleFlash > 0) {
       const mAmt = Math.min(1, p.muzzleFlash / 0.075);
       const tipX = wx + wW - 1;
       const tipY = 0;
       const flLen = 10 + mAmt * 12;
-      ctx.fillStyle = slot.empowered ? '#fff5b8' : '#ffd27d';
+      ctx.fillStyle = '#ffd27d';
       ctx.beginPath();
       ctx.moveTo(tipX, tipY - 3 * mAmt);
       ctx.lineTo(tipX + flLen, tipY);
@@ -6428,21 +8521,30 @@ export class DuskwardEngine {
       gaitBob += frame === 2 ? 1.5 : 0;
     }
 
-    const isTallZombie = e.kind === 'shambler' || e.kind === 'runner';
-    let drawW = isTallZombie ? 28 : 30;
-    let drawH = isTallZombie ? 39 : 30;
+    const isTallZombie =
+      e.kind === 'shambler' ||
+      e.kind === 'runner' ||
+      e.kind === 'riot' ||
+      e.kind === 'stalker' ||
+      e.kind === 'spitter' ||
+      e.kind === 'screamer';
+    let drawW = isTallZombie ? 30 : 32;
+    let drawH = isTallZombie ? 40 : 32;
     if (e.kind === 'brute') {
-      drawW = 40;
-      drawH = 30;
+      drawW = 42;
+      drawH = 44;
     } else if (e.kind === 'boomer') {
-      drawW = 34;
-      drawH = 28;
+      drawW = 36;
+      drawH = 40;
     } else if (e.kind === 'boss_amalgam') {
-      drawW = Math.round(62 * e.mergeScale);
-      drawH = Math.round(40 * e.mergeScale);
+      // Preserve true 2:1 pixel matrix aspect ratio so bosses look imposing instead of squashed!
+      const sc = 3.35 * e.mergeScale;
+      drawW = Math.round(sprite.width * sc);
+      drawH = Math.round(sprite.height * sc);
     } else if (isBossKind(e.kind)) {
-      drawW = 56;
-      drawH = 36;
+      const sc = e.kind === 'boss_juggernaut' ? 3.25 : 3.1;
+      drawW = Math.round(sprite.width * sc);
+      drawH = Math.round(sprite.height * sc);
     } else if (e.enraged) {
       drawW = Math.round(drawW * 1.15);
       drawH = Math.round(drawH * 1.15);
@@ -6503,6 +8605,22 @@ export class DuskwardEngine {
       ctx.stroke();
     }
 
+    // Stall-Escalation Mutation Aura
+    if ((e.mutationTier ?? 0) > 0 && !isBossKind(e.kind)) {
+      const mTier = e.mutationTier ?? 1;
+      const pulse = 0.5 + Math.sin(this.worldTime * 8 + e.id) * 0.35;
+      ctx.strokeStyle =
+        mTier >= 3
+          ? `rgba(255, 70, 96, ${0.55 + pulse * 0.35})`
+          : mTier === 2
+            ? `rgba(218, 96, 255, ${0.45 + pulse * 0.3})`
+            : `rgba(235, 168, 66, ${0.4 + pulse * 0.25})`;
+      ctx.lineWidth = mTier >= 3 ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 3 + mTier * 1.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Rally aura from Screamer
     if (e.rallyTimer > 0) {
       ctx.strokeStyle = 'rgba(194, 138, 255, 0.65)';
@@ -6512,12 +8630,69 @@ export class DuskwardEngine {
       ctx.stroke();
     }
 
-    // Spitter / Screamer puff glow
+    // Spitter / Screamer / Mutated Spore Lob charge glow
     if (e.windupTimer > 0 && (e.windupType === 'spit' || e.windupType === 'screech')) {
-      ctx.fillStyle = e.windupType === 'screech' ? 'rgba(194, 138, 255, 0.42)' : 'rgba(140, 224, 79, 0.4)';
+      const isMutantLob = (e.mutationTier ?? 0) >= 2 && e.windupType === 'spit' && e.kind !== 'spitter';
+      ctx.fillStyle =
+        e.windupType === 'screech'
+          ? 'rgba(194, 138, 255, 0.42)'
+          : isMutantLob
+            ? 'rgba(200, 100, 255, 0.44)'
+            : 'rgba(140, 224, 79, 0.4)';
       ctx.beginPath();
-      ctx.arc(0, 0, e.radius + 8, 0, Math.PI * 2);
+      ctx.arc(0, 0, e.radius + 8 + Math.sin(this.worldTime * 22) * 2, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Mutated Tier 1+ / Stalker directional lunge telegraph vector!
+    if (e.windupTimer > 0 && e.windupType === 'lunge') {
+      const lx = this.player.x - e.x;
+      const ly = this.player.y - e.y;
+      const ld = Math.hypot(lx, ly) || 1;
+      const lineLen = Math.min(108, ld);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 200, 87, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo((lx / ld) * lineLen, (ly / ld) * lineLen);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255, 184, 77, 0.25)';
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Clear boss slam & summon ground telegraph rings!
+    if (isBossKind(e.kind) && e.windupTimer > 0 && (e.windupType === 'slam' || e.windupType === 'summon')) {
+      const slamR = e.windupType === 'slam' ? (e.slamRadius || 96) : 76;
+      ctx.save();
+      ctx.strokeStyle = e.windupType === 'summon' ? 'rgba(182, 114, 255, 0.85)' : 'rgba(255, 92, 92, 0.88)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, slamR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = e.windupType === 'summon' ? 'rgba(163, 102, 255, 0.14)' : 'rgba(255, 82, 82, 0.16)';
+      ctx.beginPath();
+      ctx.arc(0, 0, slamR * Math.max(0.18, 1 - e.windupTimer / 0.72), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Subtle boss phase pips above silhouette
+    if (isBossKind(e.kind)) {
+      const totalPips = e.kind === 'boss_warden' ? 3 : 2;
+      const activePhase = e.kind === 'boss_warden' ? e.wardenPhase : e.enraged ? 2 : 1;
+      const startX = -((totalPips - 1) * 9) / 2;
+      for (let pi = 0; pi < totalPips; pi++) {
+        ctx.fillStyle = pi < activePhase ? (activePhase >= 2 ? '#ff6b7a' : '#ffd166') : 'rgba(255,255,255,0.22)';
+        ctx.fillRect(Math.round(startX + pi * 9 - 2), Math.round(-drawH + 2), 5, 4);
+      }
     }
 
     ctx.save();
@@ -6539,25 +8714,91 @@ export class DuskwardEngine {
     ctx.drawImage(
       sprite,
       Math.round(-drawW / 2),
-      isTallZombie ? Math.round(-drawH + 14) : Math.round(-drawH / 2 - 2),
+      isBossKind(e.kind)
+        ? Math.round(-drawH + 14)
+        : isTallZombie || e.kind === 'brute' || e.kind === 'boomer'
+          ? Math.round(-drawH + 14)
+          : Math.round(-drawH / 2 - 2),
       drawW,
       drawH
     );
 
-    // Riot Guard steel frontal shield visual (dims/tilts when broken by shove!)
-    if (e.kind === 'riot') {
+    // Distinct visual mutation traits (T1 amber veins, T2 violet spines, T3 crimson volatile crest)
+    if ((e.mutationTier ?? 0) > 0 && !isBossKind(e.kind)) {
+      const mt = e.mutationTier ?? 1;
+      const topY = isTallZombie || e.kind === 'brute' || e.kind === 'boomer' ? -drawH + 15 : -drawH / 2 - 2;
+      if (mt >= 1) {
+        // Amber glowing veined eyes & shoulder pustules
+        ctx.fillStyle = mt >= 3 ? '#ff4d6d' : mt === 2 ? '#e08aff' : '#ffc857';
+        ctx.fillRect(-3, topY + 6, 2, 2);
+        ctx.fillRect(1, topY + 6, 2, 2);
+        ctx.fillRect(-6, topY + 14, 2, 3);
+        ctx.fillRect(4, topY + 15, 2, 3);
+      }
+      if (mt >= 2) {
+        // Dorsal hunched violet spore spines
+        ctx.fillStyle = mt >= 3 ? '#ff5c7a' : '#c864ff';
+        ctx.fillRect(-6, topY + 9, 3, 2);
+        ctx.fillRect(-8, topY + 11, 2, 3);
+        ctx.fillRect(4, topY + 9, 3, 2);
+        ctx.fillRect(6, topY + 11, 2, 3);
+      }
+      if (mt >= 3) {
+        // Crackling crimson volatile crest
+        const cPulse = Math.sin(this.worldTime * 14 + e.id) > 0 ? 1 : 0;
+        ctx.fillStyle = '#ff2a4d';
+        ctx.fillRect(-2, topY - 4 - cPulse, 4, 4);
+        ctx.fillStyle = '#ffe082';
+        ctx.fillRect(-1, topY - 2 - cPulse, 2, 2);
+      }
+    }
+
+    // Biome-exclusive district zombie variant badges & gear overlays
+    if (e.districtVariant === 'warden_scout') {
+      // Town Square patrol officer: teal cap band & chest badge
+      ctx.fillStyle = '#58c9b9';
+      ctx.fillRect(-5, -drawH + 20, 10, 2);
+      ctx.fillRect(2, -drawH + 28, 3, 3);
+    } else if (e.districtVariant === 'rail_runner') {
+      // Subway conductor: glowing amber headlamp cone sweeping ahead
       ctx.save();
-      ctx.translate(e.shieldBrokenTimer > 0 ? 4 : 9, 0);
-      ctx.rotate(e.shieldBrokenTimer > 0 ? 0.8 : 0);
-      ctx.globalAlpha = e.shieldBrokenTimer > 0 ? 0.45 : 0.95;
-      ctx.fillStyle = '#3b4b59';
-      ctx.strokeStyle = '#9cb8cc';
-      ctx.lineWidth = 1.4;
-      ctx.fillRect(-2, -10, 5, 20);
-      ctx.strokeRect(-2, -10, 5, 20);
-      ctx.fillStyle = '#7ebad9';
-      ctx.fillRect(-1, -4, 3, 4);
+      ctx.fillStyle = 'rgba(255, 214, 102, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(4, -drawH + 21);
+      ctx.lineTo(36, -drawH + 10);
+      ctx.lineTo(36, -drawH + 34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(2, -drawH + 20, 3, 3);
       ctx.restore();
+    } else if (e.districtVariant === 'rooftop_roofer') {
+      // Rooftop hazmat roofer: bright safety vest stripes & lime spore canister
+      ctx.fillStyle = '#e8c547';
+      ctx.fillRect(-6, -drawH + 27, 12, 2);
+      ctx.fillStyle = '#92e04f';
+      ctx.fillRect(-8, -drawH + 23, 3, 6);
+    } else if (e.districtVariant === 'mist_revenant') {
+      // Cemetery mist revenant: pale spectral veil glint & lantern dot
+      const gAlpha = 0.45 + Math.sin(this.worldTime * 6 + e.id) * 0.25;
+      ctx.fillStyle = `rgba(148, 232, 224, ${gAlpha})`;
+      ctx.fillRect(6, -drawH + 24, 3, 4);
+      ctx.strokeStyle = `rgba(148, 232, 224, ${gAlpha * 0.65})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, -10, e.radius + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Subtle shattered-guard indicator on riot worker (sprite already carries Image 1 STOP sign!)
+    if (e.kind === 'riot' && e.shieldBrokenTimer > 0) {
+      ctx.strokeStyle = 'rgba(124, 232, 218, 0.8)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(0, -6, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Iron Warden boss phase glow visor ring
@@ -6704,7 +8945,10 @@ export class DuskwardEngine {
         this.weatherTimer = 13 + Math.random() * 10;
         const r = Math.random();
         let next: WeatherKind = 'clear';
-        if (this.mapId === 'rooftop') {
+        if (this.wave <= 1) {
+          // Keep Wave 1 free of hazardous acid rain / storms so onboarding stays clean
+          next = r < 0.25 ? 'fog' : r < 0.5 ? 'rain' : r < 0.72 ? 'wind' : 'clear';
+        } else if (this.mapId === 'rooftop') {
           next = r < 0.34 ? 'storm' : r < 0.56 ? 'acid' : r < 0.78 ? 'rain' : r < 0.9 ? 'fog' : 'wind';
         } else if (this.mapId === 'cemetery') {
           next = r < 0.36 ? 'fog' : r < 0.56 ? 'wind' : r < 0.74 ? 'acid' : r < 0.88 ? 'rain' : 'clear';
@@ -6863,26 +9107,32 @@ export class DuskwardEngine {
     if (st.opened) return;
     st.opened = true;
     this.openedStashIds.add(st.id);
-    const bonusShards = this.computeShardGain(15);
-    this.runShards += bonusShards;
-    this.player.hp = this.player.maxHp;
-    this.player.molotovs = this.player.maxMolotovs;
-    this.turretStock = Math.min(this.maxTurrets, this.turretStock + 1);
-    this.mineStock = Math.min(this.maxMines, this.mineStock + 1);
-    this.player.overdriveTimer = Math.max(this.player.overdriveTimer, 4.5);
-    this.addScore(400);
-    gameAudio.playStashOpen();
-    this.spawnRing(st.x, st.y, 76, '#ffd166', 0.48, 3.5);
-    this.spawnBurst(st.x, st.y, 20, '#ffd166', 180, 0.5, 3);
+    const sx = st.x;
+    const sy = st.y;
     const found = this.openedStashIds.size;
-    this.spawnFloat(st.x, st.y - 22, `STASH! +${bonusShards} SHARDS`, '#ffd166', 1.05);
-    this.toastQueue.push({
-      id: this.nextToastId++,
-      title: `Secret Stash #${found}`,
-      subtitle: 'Full heal, gadgets & Overdrive!',
-      accent: '#ffd166',
+    const luck = this.meta.upgrades.luck ?? 0;
+    this.spawnRevealCache(sx, sy, '#ffd166', 'SECRET STASH', 0.72, true, () => {
+      const bonusShards = this.computeShardGain(16);
+      this.runShards += bonusShards;
+      this.player.hp = this.player.maxHp;
+      this.player.molotovs = this.player.maxMolotovs;
+      this.turretStock = Math.min(this.maxTurrets, this.turretStock + 1);
+      this.mineStock = Math.min(this.maxMines, this.mineStock + 1);
+      this.player.overdriveTimer = Math.max(this.player.overdriveTimer, 4.5);
+      this.addScore(420);
+      const rar = rollWeaponRarity(this.wave, luck, 1);
+      this.spawnPickup(sx - 18, sy + 12, 'weapon_drop', pickScavengeWeaponId(this.wave + 1), undefined, rar);
+      this.spawnPickup(sx + 18, sy + 12, 'ammo');
+      gameAudio.playStashOpen();
+      this.spawnFloat(sx, sy - 24, `STASH! +${bonusShards} SHARDS`, '#ffd166', 1.05);
+      this.toastQueue.push({
+        id: this.nextToastId++,
+        title: `Secret Stash #${found}`,
+        subtitle: `${WEAPON_RARITIES[rar].label} Drop, Full Heal & Overdrive!`,
+        accent: '#ffd166',
+      });
+      this.emitHud(true);
     });
-    this.emitHud(true);
   }
 
   private updateWorldExploreAndHazards(dt: number): void {
@@ -6996,19 +9246,27 @@ export class DuskwardEngine {
         if (h.progress >= h.duration) {
           h.completed = true;
           this.completedHoldoutIds.add(h.id);
+          const hx = h.x;
+          const hy = h.y;
+          const label = h.label;
+          const luck = this.meta.upgrades.luck ?? 0;
           gameAudio.playHoldoutComplete();
-          this.spawnRing(h.x, h.y, 130, '#ffd166', 0.55, 4);
-          this.spawnPickup(h.x - 16, h.y, 'medkit');
-          this.spawnPickup(h.x + 16, h.y, 'overdrive');
-          this.spawnPickup(h.x, h.y + 14, 'shard');
-          this.runShards += this.computeShardGain(16);
-          if (this.flareStock < this.maxFlares) this.flareStock += 1;
-          if (this.turretStock < this.maxTurrets) this.turretStock += 1;
-          this.toastQueue.push({
-            id: this.nextToastId++,
-            title: `${h.label} Secured!`,
-            subtitle: '+16 Shards, Medkit, Overdrive & Gadgets',
-            accent: '#ffd166',
+          this.spawnRevealCache(hx, hy, '#ffd166', 'VAULT CACHE', 0.8, true, () => {
+            const rar = rollWeaponRarity(this.wave, luck, 2);
+            this.spawnPickup(hx - 20, hy, 'medkit');
+            this.spawnPickup(hx + 20, hy, 'overdrive');
+            this.spawnPickup(hx, hy - 18, 'weapon_drop', pickScavengeWeaponId(this.wave + 1), undefined, rar);
+            this.spawnPickup(hx - 14, hy + 16, 'ammo');
+            this.spawnPickup(hx + 14, hy + 16, 'shard');
+            this.runShards += this.computeShardGain(18);
+            if (this.flareStock < this.maxFlares) this.flareStock += 1;
+            if (this.turretStock < this.maxTurrets) this.turretStock += 1;
+            this.toastQueue.push({
+              id: this.nextToastId++,
+              title: `${label} Secured!`,
+              subtitle: `+18 Shards, ${WEAPON_RARITIES[rar].label} Drop & Restock`,
+              accent: '#ffd166',
+            });
           });
         }
       }
@@ -7147,7 +9405,7 @@ export class DuskwardEngine {
     if (this.fogSurgeTimer > 0) {
       this.fogSurgeTimer -= dt;
     } else if (pChunk.biome === 'cemetery') {
-      this.fogSurgeCooldown -= dt;
+      this.fogSurgeCooldown -= dt * (1 + this.waveMutationTier * 0.45);
       if (this.fogSurgeCooldown <= 0) {
         this.fogSurgeCooldown = 13;
         this.fogSurgeTimer = 6.5;
@@ -7206,10 +9464,10 @@ export class DuskwardEngine {
       }
     }
 
-    // 4. Supply Drops across ALL biomes (more frequent on Rooftop!)
-    this.supplyDropTimer -= dt;
+    // 4. Supply Drops across ALL biomes (accelerated as threat escalates!)
+    this.supplyDropTimer -= dt * (1 + this.waveMutationTier * 0.5);
     if (this.supplyDropTimer <= 0 && this.supplyDrops.length < 3) {
-      this.supplyDropTimer = pChunk.biome === 'rooftop' ? 11.5 : 15;
+      this.supplyDropTimer = pChunk.biome === 'rooftop' ? 10 : 13.5;
       const dx = pChunk.originX + 160 + Math.random() * (CHUNK_W - 320);
       const dy = pChunk.originY + 130 + Math.random() * (CHUNK_H - 260);
       if (Math.hypot(dx - (pChunk.originX + CHUNK_W / 2), dy - (pChunk.originY + CHUNK_H / 2)) > 85) {
@@ -7230,9 +9488,10 @@ export class DuskwardEngine {
       } else {
         sd.life -= dt;
         if (Math.hypot(p.x - sd.x, p.y - sd.y) < 26) {
-          this.spawnPickup(sd.x - 10, sd.y, 'medkit');
-          this.spawnPickup(sd.x + 10, sd.y, 'molotov');
-          this.spawnPickup(sd.x, sd.y + 8, 'shard');
+          this.spawnPickup(sd.x - 14, sd.y, 'ammo');
+          this.spawnPickup(sd.x + 14, sd.y, 'weapon_drop', pickScavengeWeaponId(this.wave));
+          this.spawnPickup(sd.x, sd.y - 12, 'medkit');
+          this.spawnPickup(sd.x, sd.y + 12, 'shard');
           if (this.turretStock < this.maxTurrets) this.turretStock += 1;
           gameAudio.playCrateBreak();
           this.spawnFloat(sd.x, sd.y - 18, 'SUPPLY CRATE!', '#ffd166', 0.9);
@@ -7311,15 +9570,16 @@ export class DuskwardEngine {
     lCtx.closePath();
     lCtx.fill();
 
-    // Cut out visible INTACT streetlamps (shattered lamps stay genuinely dark!)
+    // Cut out visible INTACT streetlamps (dimmed to emergency flicker during power blackout!)
     for (const lamp of this.loadedLamps) {
       if (this.brokenLampIds.has(lamp.id)) continue;
+      if (!this.powerOn && Math.sin(this.worldTime * 8 + lamp.phase) < 0.72) continue;
       const lx = (ox + lamp.x * this.renderScale) * sx;
       const ly = (oy + lamp.y * this.renderScale) * sy;
-      const lr = lamp.radius * 0.72 * this.renderScale * sx;
+      const lr = lamp.radius * (this.powerOn ? 0.72 : 0.42) * this.renderScale * sx;
       if (lx + lr < 0 || lx - lr > lCanvas.width || ly + lr < 0 || ly - lr > lCanvas.height) continue;
       const lg = lCtx.createRadialGradient(lx, ly, 4, lx, ly, lr);
-      lg.addColorStop(0, 'rgba(0,0,0,0.92)');
+      lg.addColorStop(0, this.powerOn ? 'rgba(0,0,0,0.92)' : 'rgba(0,0,0,0.45)');
       lg.addColorStop(1, 'rgba(0,0,0,0)');
       lCtx.fillStyle = lg;
       lCtx.beginPath();
@@ -7669,9 +9929,10 @@ export class DuskwardEngine {
       tier: slot.tier,
       ammo: slot.ammo,
       maxAmmo: this.getMaxAmmoForSlot(slot),
+      reserveAmmo: slot.reserveAmmo,
       reloading: slot.reloadTimer > 0,
-      empowered: slot.empowered,
       evolved: slot.evolved,
+      rarity: slot.rarity,
     };
   }
 
@@ -7679,26 +9940,30 @@ export class DuskwardEngine {
     const boss = this.enemies.find((e) => isBossKind(e.kind)) ?? null;
     gameAudio.setBossTension(boss !== null && this.state === 'PLAYING');
     const slot = this.getActiveSlot();
-    const maxAmmo = this.getMaxAmmoForSlot(slot);
+    const maxAmmo = slot ? this.getMaxAmmoForSlot(slot) : 0;
+    const ammo = slot ? slot.ammo : 0;
+    const reserveAmmo = slot ? slot.reserveAmmo : 0;
+    const reloading = slot ? slot.reloadTimer > 0 : false;
     const dashCdTotal = this.getDashCooldownDuration();
     const dashRatio = this.player.dashCooldown <= 0 ? 1 : 1 - this.player.dashCooldown / dashCdTotal;
-    const reloadProgress = slot.reloadTimer > 0 ? 1 - slot.reloadTimer / slot.reloadTotal : 1;
+    const reloadProgress = slot && slot.reloadTimer > 0 ? 1 - slot.reloadTimer / slot.reloadTotal : 1;
     const bossHpRatio = boss ? Math.max(0, boss.hp / boss.maxHp) : null;
     const hpCeil = Math.ceil(this.player.hp);
     const bmLeft = Math.ceil(this.bloodMoonTimer);
-    const enemiesRemaining = this.waveQueue.length + this.enemies.length;
+    const enemiesRemaining = Math.max(0, this.waveKillTarget - this.waveKills);
     const stashesFound = this.openedStashIds.size;
 
     // Fast primitive diff key (zero JSON.stringify allocation per frame!)
     const key =
-      `${this.state}|${this.mapId}|${hpCeil}|${this.player.maxHp}|${slot.ammo}|${this.player.activeSlot}|` +
-      `${slot.id}|${slot.tier}|${slot.evolved ? 1 : 0}|${slot.reloadTimer > 0 ? 1 : 0}|${Math.round(reloadProgress * 20)}|` +
-      `${slot.empowered ? 1 : 0}|${Math.round(dashRatio * 20)}|${this.player.molotovs}|${this.turretStock}|${this.mineStock}|` +
-      `${this.score}|${this.runShards}|${this.bestScore}|${this.wave}|${enemiesRemaining}|${this.combo}|` +
+      `${this.state}|${this.mapId}|${hpCeil}|${this.player.maxHp}|${ammo}|${reserveAmmo}|${this.player.activeSlot}|` +
+      `${slot?.id ?? 'none'}|${slot?.tier ?? 0}|${slot?.rarity ?? 'common'}|${slot?.evolved ? 1 : 0}|${reloading ? 1 : 0}|${Math.round(reloadProgress * 20)}|` +
+      `${Math.round(dashRatio * 20)}|${this.player.molotovs}|${this.turretStock}|${this.mineStock}|` +
+      `${this.score}|${this.runShards}|${this.bestScore}|${this.wave}|${this.waveKills}|${this.waveKillTarget}|` +
+      `${Math.round(this.waveThreat * 40)}|${this.waveMutationTier}|${this.combo}|` +
       `${Math.round(this.comboTimer * 6)}|${bossHpRatio !== null ? Math.round(bossHpRatio * 50) : -1}|` +
       `${gameAudio.isMuted() ? 1 : 0}|${this.activeToast?.id ?? 0}|${this.mapEventLabel ?? ''}|${bmLeft}|` +
       `${this.cutscene?.title ?? ''}|${Math.round(this.ultCharge * 20)}|${stashesFound}|${this.killCamText ?? ''}|` +
-      `${this.weatherKind}|${this.inShelter ? 1 : 0}|${this.player.slots[1]?.id ?? ''}|` +
+      `${this.weatherKind}|${this.inShelter ? 1 : 0}|${this.player.slots[0]?.id ?? ''}|${this.player.slots[1]?.id ?? ''}|` +
       `${Math.round(this.shoveCooldown * 10)}|${this.meleeId}|${this.relics.length}|${this.companions.length}|${this.survivorsRescued}|` +
       `${this.flareStock}|${this.squadStance}|${this.rerollsLeft}|${this.banishesLeft}|${this.worldMapOpen ? 1 : 0}|` +
       `${Math.round(this.player.hitFlash * 20)}|${Math.round((this.holdouts.find((h) => h.active && !h.completed)?.progress ?? -1) * 4)}`;
@@ -7729,19 +9994,22 @@ export class DuskwardEngine {
       mapId: this.mapId,
       hp: hpCeil,
       maxHp: this.player.maxHp,
-      ammo: slot.ammo,
+      ammo,
       maxAmmo,
-      reloading: slot.reloadTimer > 0,
+      reserveAmmo,
+      unarmed: slot === null,
+      reloading,
       reloadProgress,
-      activeReloadWindow: slot.reloadTimer > 0 ? [slot.windowStart, slot.windowEnd] : null,
-      activeReloadFailed: slot.activeReloadFailed,
-      empoweredMag: slot.empowered,
       dashReady: this.player.dashCooldown <= 0,
       dashCooldownRatio: Math.max(0, Math.min(1, dashRatio)),
-      weaponId: slot.id,
-      weaponName: this.toSlotHud(slot).name,
-      weaponTier: slot.tier,
-      slots: [this.toSlotHud(this.player.slots[0]), this.player.slots[1] ? this.toSlotHud(this.player.slots[1]) : null],
+      weaponId: slot ? slot.id : null,
+      weaponName: slot ? this.toSlotHud(slot).name : 'Unarmed',
+      weaponTier: slot ? slot.tier : 0,
+      weaponRarity: slot ? slot.rarity : undefined,
+      slots: [
+        this.player.slots[0] ? this.toSlotHud(this.player.slots[0]) : null,
+        this.player.slots[1] ? this.toSlotHud(this.player.slots[1]) : null,
+      ],
       activeSlot: this.player.activeSlot,
       molotovs: this.player.molotovs,
       maxMolotovs: this.player.maxMolotovs,
@@ -7749,6 +10017,10 @@ export class DuskwardEngine {
       score: this.score,
       bestScore: this.bestScore,
       wave: this.wave,
+      waveKills: this.waveKills,
+      waveKillTarget: this.waveKillTarget,
+      waveThreat: this.waveThreat,
+      waveMutationTier: this.waveMutationTier,
       enemiesRemaining,
       kills: this.kills,
       combo: this.combo,
@@ -7899,8 +10171,8 @@ export class DuskwardEngine {
       .map((s) => ({ id: s.id, evolved: s.evolved }));
     this.upgradeChoices = generateUpgradeChoices(
       this.wave,
-      active.id,
-      active.tier,
+      active ? active.id : null,
+      active ? active.tier : 1,
       this.perks,
       this.player.hp,
       this.player.maxHp,
@@ -7928,8 +10200,8 @@ export class DuskwardEngine {
     );
     const pool = generateUpgradeChoices(
       this.wave,
-      active.id,
-      active.tier,
+      active ? active.id : null,
+      active ? active.tier : 1,
       this.perks,
       this.player.hp,
       this.player.maxHp,
@@ -8035,6 +10307,32 @@ export class DuskwardEngine {
     ctx.fillRect(-10, -20, 20, 3);
     ctx.fillStyle = c.downed ? '#e0b25c' : c.role === 'medic' ? '#6bd17b' : '#5cd6c3';
     ctx.fillRect(-10, -20, Math.round(20 * (c.downed ? c.reviveTimer / 12 : c.hp / c.maxHp)), 3);
+    ctx.restore();
+  }
+
+  private drawWorldPrompt(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    key: string,
+    label: string,
+    accent: string
+  ): void {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    ctx.save();
+    ctx.font = '700 7px Silkscreen, monospace';
+    const text = `[${key}] ${label}`;
+    const w = Math.max(40, ctx.measureText(text).width + 10);
+    const h = 13;
+    ctx.fillStyle = 'rgba(12, 16, 20, 0.88)';
+    ctx.fillRect(Math.round(px - w / 2), Math.round(py - h / 2), Math.round(w), h);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(px - w / 2) + 0.5, Math.round(py - h / 2) + 0.5, Math.round(w) - 1, h - 1);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f2efe4';
+    ctx.fillText(text, px, py + 2.5);
     ctx.restore();
   }
 }

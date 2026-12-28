@@ -1,4 +1,4 @@
-import type { MetaUpgradeId, MutationDef, MutationId, SurvivorClassId, WeaponId } from './types';
+import type { MetaProfile, MetaUpgradeId, MutationDef, MutationId, SurvivorClassId, WeaponId } from './types';
 
 export interface SurvivorClassDef {
   id: SurvivorClassId;
@@ -97,7 +97,7 @@ export const META_UPGRADES: MetaUpgradeDef[] = [
   {
     id: 'hands',
     name: 'Quick Hands',
-    desc: 'Faster reloads and wider active-reload sweet spot.',
+    desc: 'Faster reloads across every scavenged firearm.',
     maxLevel: 4,
     baseCost: 25,
     costStep: 20,
@@ -142,38 +142,75 @@ export interface StarterWeaponDef {
   cost: number;
   summary: string;
   accent: string;
+  ammoBonus: number;
+  pushCdReduction: number;
+  pushKbBonus: number;
 }
 
 export const STARTER_WEAPONS: StarterWeaponDef[] = [
   {
     id: 'pistol',
-    name: 'Service Pistol',
+    name: 'Field Pouch',
     cost: 0,
-    summary: 'Crisp accuracy and fast reloads.',
+    summary: '+10% reserve ammo · +8% push force.',
     accent: '#f5a623',
+    ammoBonus: 0.1,
+    pushCdReduction: 0,
+    pushKbBonus: 0.08,
   },
   {
     id: 'shotgun',
-    name: 'Pump Shotgun',
+    name: 'Breacher Sling',
     cost: 65,
-    summary: 'Heavy 6-pellet knockback blast.',
+    summary: '+15% reserve ammo · -10% push cooldown.',
     accent: '#e07a3e',
+    ammoBonus: 0.15,
+    pushCdReduction: 0.1,
+    pushKbBonus: 0.08,
   },
   {
     id: 'smg',
-    name: 'Trench SMG',
+    name: 'Ammo Bandolier',
     cost: 80,
-    summary: 'Rapid chatter built for combos.',
+    summary: '+20% reserve ammo · -10% push cooldown.',
     accent: '#f5c03e',
+    ammoBonus: 0.2,
+    pushCdReduction: 0.1,
+    pushKbBonus: 0.06,
   },
   {
     id: 'rail',
-    name: 'Rail Carbine',
+    name: 'Kinetic Bracers',
     cost: 120,
-    summary: 'Piercing high-velocity energy bolt.',
+    summary: '+15% reserve ammo · -12% push CD · +25% push.',
     accent: '#45c4b0',
+    ammoBonus: 0.15,
+    pushCdReduction: 0.12,
+    pushKbBonus: 0.25,
   },
 ];
+
+export function getArmoryScavengeBonuses(profile: MetaProfile) {
+  let ammoBonus = 0;
+  let pushCdReduction = 0;
+  let pushKbBonus = 0;
+  for (const kit of STARTER_WEAPONS) {
+    if (profile.unlockedWeapons.includes(kit.id)) {
+      ammoBonus += kit.ammoBonus;
+      pushCdReduction += kit.pushCdReduction;
+      pushKbBonus += kit.pushKbBonus;
+    }
+  }
+  const cappedCd = Math.min(0.42, pushCdReduction);
+  return {
+    ammoMult: 1 + ammoBonus,
+    pushCooldownMult: 1 - cappedCd,
+    pushKnockbackMult: 1 + pushKbBonus,
+    ammoPct: Math.round(ammoBonus * 100),
+    pushCdPct: Math.round(cappedCd * 100),
+    pushKbPct: Math.round(pushKbBonus * 100),
+  };
+}
 
 export function getMetaUpgradeCost(def: MetaUpgradeDef, currentLevel: number): number {
   return def.baseCost + currentLevel * def.costStep;

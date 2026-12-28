@@ -104,7 +104,7 @@ export const CODEX_ENTRIES: Record<EnemyKind, CodexEntryDef> = {
     role: 'Boss',
     threat: 5,
     summary: 'Colossal siege beast radiating radial acid volleys and heavy tremors.',
-    tip: 'Save Molotovs and empowered reloads for its staggered bursts.',
+    tip: 'Save Molotovs and reserve heavy ammo for its staggered bursts.',
     accent: '#ff8a4c',
   },
   boss_reaper: {

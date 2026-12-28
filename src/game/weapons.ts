@@ -7,6 +7,8 @@ import type {
   UpgradeChoice,
   WeaponDef,
   WeaponId,
+  WeaponRarity,
+  WeaponRarityDef,
 } from './types';
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
@@ -182,6 +184,98 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     minWave: 3,
   },
 };
+
+export const WEAPON_AMMO_PACKS: Record<WeaponId, { startReserve: number; boxReserve: number; maxReserve: number }> = {
+  pistol: { startReserve: 24, boxReserve: 18, maxReserve: 96 },
+  shotgun: { startReserve: 12, boxReserve: 10, maxReserve: 48 },
+  smg: { startReserve: 56, boxReserve: 36, maxReserve: 196 },
+  scatter: { startReserve: 8, boxReserve: 8, maxReserve: 36 },
+  rail: { startReserve: 10, boxReserve: 8, maxReserve: 42 },
+  flamer: { startReserve: 48, boxReserve: 42, maxReserve: 192 },
+  crossbow: { startReserve: 10, boxReserve: 7, maxReserve: 35 },
+  tesla: { startReserve: 20, boxReserve: 16, maxReserve: 78 },
+};
+
+export const WEAPON_RARITIES: Record<WeaponRarity, WeaponRarityDef> = {
+  common: {
+    id: 'common',
+    label: 'Standard',
+    color: '#c8c3b5',
+    damageMult: 1,
+    magMult: 1,
+    reserveMult: 1,
+    reloadMult: 1,
+    extraPierce: 0,
+    extraBounce: 0,
+    knockbackMult: 1,
+    trait: 'Standard issue',
+  },
+  uncommon: {
+    id: 'uncommon',
+    label: 'Tuned',
+    color: '#58c9b9',
+    damageMult: 1.18,
+    magMult: 1.15,
+    reserveMult: 1.15,
+    reloadMult: 0.88,
+    extraPierce: 0,
+    extraBounce: 0,
+    knockbackMult: 1.08,
+    trait: 'Crisp recoil · +18% dmg',
+  },
+  rare: {
+    id: 'rare',
+    label: 'Custom',
+    color: '#e8b04a',
+    damageMult: 1.38,
+    magMult: 1.2,
+    reserveMult: 1.25,
+    reloadMult: 0.84,
+    extraPierce: 1,
+    extraBounce: 0,
+    knockbackMult: 1.22,
+    trait: 'Piercing · +38% dmg',
+  },
+  epic: {
+    id: 'epic',
+    label: 'Prototype',
+    color: '#c874ff',
+    damageMult: 1.62,
+    magMult: 1.35,
+    reserveMult: 1.35,
+    reloadMult: 0.78,
+    extraPierce: 1,
+    extraBounce: 1,
+    knockbackMult: 1.32,
+    trait: 'Leech +1 HP/5 KO · Ricochet',
+  },
+};
+
+export function rollWeaponRarity(wave: number, luckLevel = 0, bonus = 0): WeaponRarity {
+  const effectiveWave = Math.max(1, wave + bonus);
+  const roll = Math.random();
+  // Pace Wave 1 cleanly (mostly Standard/Tuned) while scaling rewards for higher waves, luck & caches
+  const epicChance =
+    effectiveWave <= 1 && bonus <= 0
+      ? 0.015 + luckLevel * 0.01
+      : Math.min(0.28, Math.max(0.02, (effectiveWave - 1) * 0.036 + luckLevel * 0.022));
+  const rareChance =
+    effectiveWave <= 1 && bonus <= 0
+      ? 0.07 + luckLevel * 0.02
+      : Math.min(0.4, 0.1 + (effectiveWave - 1) * 0.052 + luckLevel * 0.032);
+  const uncommonChance = Math.min(0.46, 0.22 + effectiveWave * 0.035 + luckLevel * 0.02);
+  if (roll < epicChance) return 'epic';
+  if (roll < epicChance + rareChance) return 'rare';
+  if (roll < epicChance + rareChance + uncommonChance) return 'uncommon';
+  return 'common';
+}
+
+export function pickScavengeWeaponId(wave: number): WeaponId {
+  const pool: WeaponId[] = ['pistol', 'pistol', 'shotgun', 'smg'];
+  if (wave >= 2) pool.push('scatter', 'crossbow', 'rail');
+  if (wave >= 3) pool.push('flamer', 'tesla');
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 export interface PerkDef {
   id: PerkId;
@@ -577,7 +671,7 @@ export const MELEE_ORDER: MeleeWeaponId[] = ['knife', 'machete', 'fire_axe', 'ch
 
 export function generateUpgradeChoices(
   waveCleared: number,
-  currentWeapon: WeaponId,
+  currentWeapon: WeaponId | null,
   weaponTier: number,
   perks: Partial<Record<PerkId, number>>,
   hp: number,
@@ -610,8 +704,8 @@ export function generateUpgradeChoices(
     }
   }
 
-  // Offer tuning up current weapon
-  if (weaponTier < 5) {
+  // Offer tuning up current weapon when armed
+  if (currentWeapon && weaponTier < 5) {
     const def = WEAPONS[currentWeapon];
     pool.push({
       weight: 13,
@@ -805,6 +899,19 @@ export function generateUpgradeChoices(
   for (let i = picked.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+
+  // Variable anticipation reward: small chance for a rare Gilded perk tombstone roll from Wave 2+
+  if (waveCleared >= 2) {
+    let gildedAssigned = false;
+    for (const c of picked) {
+      if (gildedAssigned) break;
+      if (c.kind === 'perk' && Math.random() < 0.16) {
+        c.gilded = true;
+        c.bonusTag = c.id === 'medkit' ? '+25 MAX HP · +1 REROLL' : '+1 REROLL · +BONUS AMMO';
+        gildedAssigned = true;
+      }
+    }
   }
 
   return picked;

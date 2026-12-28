@@ -52,22 +52,18 @@ const INITIAL_HUD: HudSnapshot = {
   mapId: 'square',
   hp: 100,
   maxHp: 100,
-  ammo: 12,
-  maxAmmo: 12,
+  ammo: 0,
+  maxAmmo: 0,
+  reserveAmmo: 0,
+  unarmed: true,
   reloading: false,
   reloadProgress: 1,
-  activeReloadWindow: null,
-  activeReloadFailed: false,
-  empoweredMag: false,
   dashReady: true,
   dashCooldownRatio: 1,
-  weaponId: 'pistol',
-  weaponName: 'Service Pistol',
-  weaponTier: 1,
-  slots: [
-    { id: 'pistol', name: 'Service Pistol', tier: 1, ammo: 12, maxAmmo: 12, reloading: false, empowered: false },
-    null,
-  ],
+  weaponId: null,
+  weaponName: 'Unarmed',
+  weaponTier: 0,
+  slots: [null, null],
   activeSlot: 0,
   molotovs: 2,
   maxMolotovs: 2,
@@ -75,6 +71,10 @@ const INITIAL_HUD: HudSnapshot = {
   score: 0,
   bestScore: 0,
   wave: 1,
+  waveKills: 0,
+  waveKillTarget: 12,
+  waveThreat: 0,
+  waveMutationTier: 0,
   enemiesRemaining: 0,
   kills: 0,
   combo: 0,
@@ -234,12 +234,8 @@ export default function App() {
     });
   }, []);
 
-  const handleSwapSlot = useCallback((slot: 0 | 1) => {
-    engineRef.current?.swapWeaponSlot(slot);
-  }, []);
-
   const handleToggleSwap = useCallback(() => {
-    if (!hud.slots[1]) return;
+    if (!hud.slots[0] || !hud.slots[1]) return;
     const nextSlot: 0 | 1 = hud.activeSlot === 0 ? 1 : 0;
     engineRef.current?.swapWeaponSlot(nextSlot);
   }, [hud.activeSlot, hud.slots]);
@@ -360,14 +356,6 @@ export default function App() {
     engineRef.current?.skipCutscene();
   }, []);
 
-  const handleFlare = useCallback(() => {
-    engineRef.current?.triggerFlare();
-  }, []);
-
-  const handleCycleSquad = useCallback(() => {
-    engineRef.current?.cycleSquadStance();
-  }, []);
-
   const handleToggleWorldMap = useCallback(() => {
     engineRef.current?.toggleWorldMap();
   }, []);
@@ -411,10 +399,6 @@ export default function App() {
           hud={hud}
           onPause={handlePause}
           onToggleMute={handleToggleMute}
-          onSwapSlot={handleSwapSlot}
-          onShove={handleTouchShove}
-          onFlare={handleFlare}
-          onCycleSquad={handleCycleSquad}
           onToggleMap={handleToggleWorldMap}
           onSkipCutscene={handleSkipCutscene}
         />
@@ -428,7 +412,7 @@ export default function App() {
           dashReady={hud.dashReady}
           shoveReady={hud.shoveReady}
           reloading={hud.reloading}
-          canSwap={hud.slots[1] !== null}
+          canSwap={hud.slots[0] !== null && hud.slots[1] !== null}
           ultCharge={hud.ultCharge}
           ultReady={hud.ultReady}
           ultAccent={SURVIVOR_CLASS_MAP[hud.classId].accent}
@@ -468,6 +452,7 @@ export default function App() {
         <PauseModal
           wave={hud.wave}
           score={hud.score}
+          kills={hud.kills}
           muted={hud.muted}
           sfxVolume={audioSettings.sfxVolume}
           ambienceVolume={audioSettings.ambienceVolume}

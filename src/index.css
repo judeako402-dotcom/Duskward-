@@ -5,18 +5,18 @@
   --font-body: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-ash-void: #14171a;
-  --color-ash-plate: #1e2225;
-  --color-ash-stone: #272c30;
-  --color-ash-border: #474d4c;
-  --color-ash-border-hi: #646a68;
-  --color-parchment: #ddd9cc;
-  --color-khaki: #9e998b;
-  --color-ochre: #c89643;
-  --color-ochre-hi: #e0b25c;
+  --color-ash-void: #121619;
+  --color-ash-plate: #1b2024;
+  --color-ash-stone: #242a2f;
+  --color-ash-border: rgba(206, 212, 208, 0.2);
+  --color-ash-border-hi: rgba(236, 232, 220, 0.34);
+  --color-parchment: #f2efe4;
+  --color-khaki: #b2ada0;
+  --color-ochre: #d19c45;
+  --color-ochre-hi: #e8bc68;
   --color-rust: #a84239;
-  --color-rust-hi: #c9564b;
-  --color-shelter-teal: #4d8c85;
+  --color-rust-hi: #cf5c51;
+  --color-shelter-teal: #589e96;
   --color-acid-lime: #92d44e;
 }
 
@@ -29,8 +29,8 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #14171a;
-    color: #ddd9cc;
+    background-color: #121619;
+    color: #e8e4d8;
     font-family: var(--font-body);
     user-select: none;
     -webkit-font-smoothing: antialiased;
@@ -38,7 +38,7 @@
 
   button:focus-visible,
   input:focus-visible {
-    outline: 2px solid #c89643;
+    outline: 2px solid #e0b25c;
     outline-offset: 2px;
   }
 }
@@ -59,71 +59,93 @@
   image-rendering: crisp-edges;
 }
 
-/* Image 2 Inspired Hand-Inked Weathered Survival Surfaces */
+/* Crisp, 100% opaque primary headline token */
+.ui-title {
+  color: #f4f1e6;
+  opacity: 1;
+  filter: none;
+  text-shadow: 0 2px 0 rgba(8, 10, 12, 0.92), 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+/* Clean translucent scrim backdrop for menus & overlays */
+.modal-backdrop {
+  background-color: rgba(10, 13, 16, 0.54);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* Clean translucent dark slate surface (no noisy scanlines or heavy glow) */
 .pixel-panel {
-  background-color: rgba(24, 28, 30, 0.96);
-  background-image:
-    radial-gradient(ellipse at 20% 0%, rgba(180, 174, 152, 0.06), transparent 60%),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.012) 0px,
-      rgba(255, 255, 255, 0.012) 1px,
-      transparent 1px,
-      transparent 3px
-    );
-  border: 2px solid #484e4c;
-  border-radius: 4px;
+  background-color: rgba(16, 20, 24, 0.72);
+  backdrop-filter: blur(12px) saturate(112%);
+  -webkit-backdrop-filter: blur(12px) saturate(112%);
+  border: 1px solid rgba(206, 212, 208, 0.19);
+  border-radius: 6px;
   box-shadow:
-    inset 0 0 0 1px rgba(10, 12, 13, 0.85),
-    inset 0 1px 0 rgba(221, 217, 204, 0.12),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.5),
-    0 14px 36px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 44px rgba(0, 0, 0, 0.5);
 }
 
 .pixel-panel-hud {
-  background-color: rgba(22, 26, 28, 0.86);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 255, 255, 0.01) 0px,
-    rgba(255, 255, 255, 0.01) 2px,
-    transparent 2px,
-    transparent 6px
-  );
-  border: 1.5px solid #4b5250;
-  border-radius: 3px;
+  background-color: rgba(14, 18, 22, 0.68);
+  backdrop-filter: blur(10px) saturate(108%);
+  -webkit-backdrop-filter: blur(10px) saturate(108%);
+  border: 1px solid rgba(206, 212, 208, 0.18);
+  border-radius: 4px;
   box-shadow:
-    inset 0 0 0 1px rgba(10, 12, 14, 0.72),
-    inset 0 1px 0 rgba(221, 217, 204, 0.09),
-    0 6px 18px rgba(0, 0, 0, 0.45);
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 6px 18px rgba(0, 0, 0, 0.34);
 }
 
 .ink-well {
-  background-color: #131618;
-  border: 1px solid #353b3a;
-  border-radius: 2px;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55);
+  background-color: rgba(10, 13, 16, 0.62);
+  border: 1px solid rgba(196, 202, 198, 0.14);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.42);
 }
 
-/* Primary Tarnished Brass / Ochre Survival Button */
+.ui-card {
+  background-color: rgba(20, 25, 30, 0.58);
+  border: 1px solid rgba(200, 206, 202, 0.15);
+  border-radius: 5px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ui-card:hover {
+  background-color: rgba(28, 34, 40, 0.7);
+  border-color: rgba(224, 178, 92, 0.45);
+}
+
+@supports not (backdrop-filter: blur(4px)) {
+  .modal-backdrop {
+    background-color: rgba(10, 13, 16, 0.84);
+  }
+  .pixel-panel {
+    background-color: rgba(18, 22, 26, 0.94);
+  }
+  .pixel-panel-hud {
+    background-color: rgba(16, 20, 24, 0.9);
+  }
+}
+
+/* Primary Brass / Amber Survival Button */
 .pixel-btn-primary {
-  background: linear-gradient(180deg, #cf9d49 0%, #b07f31 100%);
-  color: #161410;
-  border: 1.5px solid #e6be72;
-  border-radius: 3px;
+  background: linear-gradient(180deg, #d8a54e 0%, #b98531 100%);
+  color: #14120e;
+  border: 1px solid rgba(250, 224, 165, 0.72);
+  border-radius: 4px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.35),
-    inset 0 -2px 0 #73511b,
-    0 4px 10px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 247, 224, 0.4),
+    0 4px 12px rgba(0, 0, 0, 0.4);
   transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), filter 120ms ease, box-shadow 110ms ease;
 }
 
 .pixel-btn-primary:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.07);
   transform: translateY(-1px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.42),
-    inset 0 -2px 0 #73511b,
-    0 6px 14px rgba(0, 0, 0, 0.6);
+    inset 0 1px 0 rgba(255, 247, 224, 0.48),
+    0 6px 16px rgba(0, 0, 0, 0.48);
 }
 
 .pixel-btn-primary:active {
@@ -131,22 +153,21 @@
   filter: brightness(0.95);
 }
 
-/* Secondary Weathered Steel/Charcoal Survival Button */
+/* Secondary Translucent Slate Button */
 .pixel-btn-secondary {
-  background: linear-gradient(180deg, #2d3336 0%, #202527 100%);
-  color: #ddd9cc;
-  border: 1.5px solid #4f5654;
-  border-radius: 3px;
+  background-color: rgba(30, 36, 42, 0.68);
+  color: #ece8dc;
+  border: 1px solid rgba(206, 212, 208, 0.2);
+  border-radius: 4px;
   box-shadow:
-    inset 0 1px 0 rgba(221, 217, 204, 0.12),
-    inset 0 -2px 0 #111416,
-    0 3px 8px rgba(0, 0, 0, 0.45);
-  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), border-color 120ms ease, background 120ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 2px 8px rgba(0, 0, 0, 0.28);
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), border-color 120ms ease, background-color 120ms ease;
 }
 
 .pixel-btn-secondary:hover {
-  background: linear-gradient(180deg, #373e42 0%, #282d30 100%);
-  border-color: #777d78;
+  background-color: rgba(42, 50, 58, 0.8);
+  border-color: rgba(232, 188, 104, 0.45);
   transform: translateY(-1px);
 }
 
@@ -154,61 +175,69 @@
   transform: translateY(1px);
 }
 
-/* Torn-edge weathered alert banners (Image 2 bottom-left motif) */
+/* Compact translucent contextual alert banners */
 .ink-banner-danger {
-  background: linear-gradient(90deg, rgba(118, 36, 30, 0.92) 0%, rgba(44, 20, 20, 0.88) 100%);
-  border: 1.5px solid #b85449;
-  border-radius: 2px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  background-color: rgba(98, 28, 24, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(224, 106, 94, 0.65);
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
 }
 
 .ink-banner-warn {
-  background: linear-gradient(90deg, rgba(108, 82, 34, 0.92) 0%, rgba(42, 34, 20, 0.88) 100%);
-  border: 1.5px solid #c89643;
-  border-radius: 2px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  background-color: rgba(88, 66, 26, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(224, 178, 92, 0.6);
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
 }
 
 .ink-banner-weather {
-  background: linear-gradient(90deg, rgba(38, 48, 52, 0.92) 0%, rgba(24, 30, 32, 0.88) 100%);
-  border: 1.5px solid #5c6a6b;
-  border-radius: 2px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  background-color: rgba(28, 36, 42, 0.74);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(152, 170, 176, 0.38);
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
 }
 
 .ink-banner-acid {
-  background: linear-gradient(90deg, rgba(52, 74, 28, 0.92) 0%, rgba(26, 36, 18, 0.88) 100%);
-  border: 1.5px solid #8fd14f;
-  border-radius: 2px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  background-color: rgba(40, 58, 22, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(143, 209, 79, 0.62);
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
 }
 
-/* Weathered Carved Tombstone Choice Card (Image 3 silhouette × Image 2 palette!) */
+/* Clean translucent carved Tombstone Choice Card */
 .tombstone-card {
   position: relative;
-  background: linear-gradient(180deg, #34393b 0%, #262a2c 55%, #1d2022 100%);
-  border: 2px solid #565b59;
-  border-top-left-radius: 96px 46px;
-  border-top-right-radius: 96px 46px;
-  border-bottom-left-radius: 5px;
-  border-bottom-right-radius: 5px;
+  background-color: rgba(22, 27, 32, 0.74);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(206, 212, 208, 0.22);
+  border-top-left-radius: 86px 40px;
+  border-top-right-radius: 86px 40px;
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
   box-shadow:
-    inset 0 0 0 1px rgba(12, 14, 15, 0.85),
-    inset 0 2px 0 rgba(221, 217, 204, 0.16),
-    inset 0 -6px 12px rgba(0, 0, 0, 0.45),
-    0 14px 28px rgba(0, 0, 0, 0.65);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, box-shadow 150ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -8px 18px rgba(0, 0, 0, 0.32),
+    0 14px 30px rgba(0, 0, 0, 0.48);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .tombstone-card:hover {
-  transform: translateY(-5px);
-  border-color: var(--card-accent, #c89643);
+  transform: translateY(-4px);
+  background-color: rgba(30, 36, 42, 0.84);
+  border-color: var(--card-accent, #e0b25c);
   box-shadow:
-    inset 0 0 0 1px rgba(12, 14, 15, 0.85),
-    inset 0 2px 0 rgba(221, 217, 204, 0.24),
-    inset 0 -6px 12px rgba(0, 0, 0, 0.45),
-    0 18px 34px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(200, 150, 67, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -8px 18px rgba(0, 0, 0, 0.3),
+    0 18px 34px rgba(0, 0, 0, 0.56);
 }
 
 .tombstone-card:active {
@@ -216,6 +245,52 @@
 }
 
 .tombstone-evo {
-  background: linear-gradient(180deg, #3c362c 0%, #2a251e 55%, #1d1a16 100%);
-  border-color: #c89643;
+  background-color: rgba(42, 34, 22, 0.8);
+  border-color: rgba(224, 178, 92, 0.72);
+}
+
+.tombstone-gilded {
+  background-color: rgba(38, 34, 20, 0.82);
+  border-color: rgba(242, 204, 96, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 184, 0.28),
+    inset 0 -8px 18px rgba(0, 0, 0, 0.3),
+    0 14px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* Subtle low-HP crimson edge vignette & heartbeat pulse */
+@keyframes low-hp-pulse {
+  0%, 100% { opacity: 0.42; }
+  14% { opacity: 0.85; }
+  28% { opacity: 0.5; }
+  42% { opacity: 0.78; }
+  62% { opacity: 0.42; }
+}
+
+.low-hp-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 52%,
+    rgba(138, 24, 24, 0.28) 78%,
+    rgba(110, 14, 18, 0.68) 100%
+  );
+  animation: low-hp-pulse 1.12s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pixel-btn-primary,
+  .pixel-btn-secondary,
+  .tombstone-card,
+  .ui-card {
+    transition: none;
+  }
+  .pixel-btn-primary:hover,
+  .pixel-btn-secondary:hover,
+  .tombstone-card:hover {
+    transform: none;
+  }
+  .low-hp-vignette {
+    animation: none;
+    opacity: 0.52;
+  }
 }

@@ -411,6 +411,88 @@ class GameAudio {
     this.tone('square', 175, 65, 0.08, 0.22);
   }
 
+  playPushImpact(): void {
+    if (!this.ready()) return;
+    this.tone('sine', 165, 58, 0.09, 0.36);
+    this.burstNoise(0.06, 620, 'lowpass', 0.28);
+    this.tone('triangle', 260, 120, 0.045, 0.16);
+  }
+
+  playCacheTick(step: number): void {
+    if (!this.ready()) return;
+    const base = 360 + Math.min(4, step) * 95;
+    this.tone('triangle', base, base * 1.15, 0.055, 0.18);
+    this.burstNoise(0.025, 2200, 'highpass', 0.09);
+  }
+
+  playCacheBurst(rare: boolean): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.14, 1400, 'bandpass', 0.28, 0.85);
+    this.tone('triangle', rare ? 523 : 392, rare ? 784 : 587, 0.14, 0.26);
+    this.tone('triangle', rare ? 659 : 523, rare ? 1046 : 784, 0.2, 0.28, 0.07);
+    if (rare) {
+      this.tone('sine', 1318, 1568, 0.26, 0.22, 0.13);
+    }
+  }
+
+  playJackpotChime(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 587, 587, 0.08, 0.2);
+    this.tone('triangle', 784, 784, 0.09, 0.22, 0.06);
+    this.tone('triangle', 1046, 1046, 0.18, 0.24, 0.12);
+    this.tone('sine', 1568, 1568, 0.24, 0.18, 0.19);
+  }
+
+  playHeadshotPop(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 920, 1480, 0.045, 0.24);
+    this.burstNoise(0.04, 2900, 'highpass', 0.2);
+    this.tone('sine', 240, 82, 0.07, 0.22);
+  }
+
+  playOilIgnite(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.28, 680, 'bandpass', 0.48, 0.65);
+    this.tone('sawtooth', 140, 48, 0.24, 0.26);
+    this.tone('triangle', 420, 190, 0.14, 0.16, 0.04);
+  }
+
+  playHeartbeat(): void {
+    if (!this.ready()) return;
+    // Soft low double-thump ("lub-dub")
+    this.tone('sine', 64, 34, 0.11, 0.22);
+    this.tone('sine', 56, 30, 0.09, 0.16, 0.19);
+  }
+
+  playBreakerToggle(on: boolean): void {
+    if (!this.ready()) return;
+    this.tone('square', on ? 140 : 210, on ? 260 : 72, 0.075, 0.22);
+    this.burstNoise(0.05, 1800, 'bandpass', 0.22, 1.4);
+    if (on) {
+      this.tone('sawtooth', 120, 240, 0.18, 0.12, 0.05);
+    }
+  }
+
+  playBoardHit(broken: boolean): void {
+    if (!this.ready()) return;
+    this.burstNoise(broken ? 0.16 : 0.06, broken ? 640 : 980, 'bandpass', broken ? 0.4 : 0.22, 0.9);
+    this.tone('square', broken ? 145 : 220, broken ? 48 : 110, broken ? 0.11 : 0.045, broken ? 0.24 : 0.14);
+  }
+
+  playWorkbenchCraft(): void {
+    if (!this.ready()) return;
+    this.tone('triangle', 520, 740, 0.06, 0.22);
+    this.burstNoise(0.04, 3100, 'highpass', 0.16, 1.1);
+    this.tone('triangle', 784, 1046, 0.14, 0.24, 0.07);
+  }
+
+  playGrateEscape(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.18, 1200, 'bandpass', 0.34, 0.8);
+    this.tone('triangle', 220, 88, 0.12, 0.24);
+    this.tone('sine', 420, 190, 0.16, 0.18, 0.05);
+  }
+
   playScreamerScreech(): void {
     if (!this.ready()) return;
     this.tone('sawtooth', 520, 1120, 0.22, 0.18);

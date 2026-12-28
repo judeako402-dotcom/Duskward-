@@ -19,14 +19,14 @@ export function FieldGuideModal({
   const discoveredCount = CODEX_ORDER.filter((k) => (codex[k]?.seen ?? 0) > 0).length;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0f10]/84 px-4 py-6 backdrop-blur-[2px]">
+    <div className="modal-backdrop fixed inset-0 z-40 flex items-center justify-center px-4 py-6">
       <div className="pixel-panel flex max-h-[88vh] w-full max-w-2xl flex-col px-6 py-6">
-        <div className="mb-4 flex items-center justify-between gap-4 border-b border-[#3b4240] pb-4">
+        <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/12 pb-4">
           <div>
-            <h2 className="font-pixel text-2xl font-extrabold tracking-wider text-[#ddd9cc] uppercase">
+            <h2 className="font-pixel ui-title text-2xl font-bold tracking-wider uppercase">
               Field Guide
             </h2>
-            <p className="font-num text-[11px] text-[#9e998b] tabular-nums">
+            <p className="font-num text-[11px] text-[#b2ada0] tabular-nums">
               {tab === 'codex'
                 ? `${discoveredCount}/${CODEX_ORDER.length} enemies logged`
                 : `${unlockedAchievements.length}/${ACHIEVEMENTS.length} medals earned`}
@@ -46,10 +46,10 @@ export function FieldGuideModal({
           <button
             type="button"
             onClick={() => setTab('codex')}
-            className={`font-pixel flex cursor-pointer items-center gap-1.5 rounded-[3px] border px-4 py-1.5 text-sm font-bold tracking-wide uppercase transition-colors ${
+            className={`font-pixel flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-4 py-1.5 text-sm font-bold tracking-wide uppercase transition-colors ${
               tab === 'codex'
-                ? 'border-[#c89643] bg-[#2a251b] text-[#e0b25c]'
-                : 'border-[#3d4442] bg-[#16191b] text-[#9e998b] hover:text-[#ddd9cc]'
+                ? 'border-[#e0b25c]/70 bg-[#2c2518]/75 text-[#f0c869]'
+                : 'border-white/12 bg-black/25 text-[#a8a498] hover:text-[#f2efe4]'
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" />
@@ -58,10 +58,10 @@ export function FieldGuideModal({
           <button
             type="button"
             onClick={() => setTab('medals')}
-            className={`font-pixel flex cursor-pointer items-center gap-1.5 rounded-[3px] border px-4 py-1.5 text-sm font-bold tracking-wide uppercase transition-colors ${
+            className={`font-pixel flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-4 py-1.5 text-sm font-bold tracking-wide uppercase transition-colors ${
               tab === 'medals'
-                ? 'border-[#4d8c85] bg-[#182726] text-[#7ec4bc]'
-                : 'border-[#3d4442] bg-[#16191b] text-[#9e998b] hover:text-[#ddd9cc]'
+                ? 'border-[#589e96]/70 bg-[#172a28]/75 text-[#86d6cc]'
+                : 'border-white/12 bg-black/25 text-[#a8a498] hover:text-[#f2efe4]'
             }`}
           >
             <Award className="h-3.5 w-3.5" />
@@ -82,7 +82,7 @@ export function FieldGuideModal({
                 return (
                   <div
                     key={kind}
-                    className="flex gap-3 rounded-[3px] border border-[#3a403e] bg-[#171a1c] p-3"
+                    className="flex gap-3 rounded-[5px] border border-white/12 bg-black/25 p-3"
                   >
                     <div className="ink-well flex h-14 w-14 shrink-0 items-center justify-center">
                       <img
@@ -125,10 +125,10 @@ export function FieldGuideModal({
                 return (
                   <div
                     key={ach.id}
-                    className={`flex items-start gap-3 rounded-[3px] border p-3 ${
+                    className={`flex items-start gap-3 rounded-[5px] border p-3 ${
                       unlocked
-                        ? 'border-[#505855] bg-[#1e2224]'
-                        : 'border-[#2f3533] bg-[#141719] opacity-65'
+                        ? 'border-white/20 bg-white/[0.06]'
+                        : 'border-white/8 bg-black/20 opacity-65'
                     }`}
                   >
                     <Award
@@ -158,7 +158,7 @@ export function FieldGuideModal({
           )}
         </div>
 
-        <div className="mt-4 flex justify-end border-t border-[#3b4240] pt-4">
+        <div className="mt-4 flex justify-end border-t border-white/12 pt-4">
           <button
             type="button"
             onClick={onClose}

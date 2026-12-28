@@ -71,6 +71,28 @@ export interface DecorProp {
   seed: number;
 }
 
+export interface InteriorZone {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kind: 'storefront' | 'chapel' | 'booth' | 'penthouse' | 'container';
+  roofColor: string;
+  trimColor: string;
+  signText: string;
+  signColor: string;
+  signSeed: number;
+}
+
+export interface ChunkLockerSpot {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kind: 'locker' | 'shelf';
+}
+
 export interface ChunkData {
   key: string;
   cx: number;
@@ -86,6 +108,8 @@ export interface ChunkData {
   graveSpots: ChunkGraveSpec[];
   stashSpot: ChunkStashSpec | null;
   coverZones: CoverZone[];
+  interiorZones: InteriorZone[];
+  lockerSpots: ChunkLockerSpot[];
   decor: DecorProp[];
   hasFountain: boolean;
   hasSubwayTrack: boolean;
@@ -150,30 +174,9 @@ export function getChunkBiome(worldSeed: number, cx: number, cy: number): MapId 
   return bestBiome;
 }
 
-function buildBorderWalls(originX: number, originY: number, key: string): RectObstacle[] {
-  const t = CHUNK_WALL_T;
-  const hSegTop = CHUNK_H / 2 - CHUNK_ARCH_H_HALF;
-  const vSegLeft = CHUNK_W / 2 - CHUNK_ARCH_V_HALF;
-  const mk = (id: string, x: number, y: number, w: number, h: number): RectObstacle => ({
-    id: `${key}:w:${id}`,
-    kind: 'pillar',
-    x: originX + x,
-    y: originY + y,
-    w,
-    h,
-    blocksBullets: true,
-  });
-
-  return [
-    mk('nw', 0, 0, vSegLeft, t),
-    mk('ne', CHUNK_W / 2 + CHUNK_ARCH_V_HALF, 0, vSegLeft, t),
-    mk('sw', 0, CHUNK_H - t, vSegLeft, t),
-    mk('se', CHUNK_W / 2 + CHUNK_ARCH_V_HALF, CHUNK_H - t, vSegLeft, t),
-    mk('wn', 0, 0, t, hSegTop),
-    mk('ws', 0, CHUNK_H / 2 + CHUNK_ARCH_H_HALF, t, hSegTop),
-    mk('en', CHUNK_W - t, 0, t, hSegTop),
-    mk('es', CHUNK_W - t, CHUNK_H / 2 + CHUNK_ARCH_H_HALF, t, hSegTop),
-  ];
+function buildBorderWalls(_originX: number, _originY: number, _key: string): RectObstacle[] {
+  // Open seamless map inspired by Image 2: remove solid perimeter walls where zombies get stuck!
+  return [];
 }
 
 function overlapsRoadCorridor(x: number, y: number, w: number, h: number, pad = 32): boolean {
@@ -213,9 +216,69 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
   const barricades: ChunkBarricadeSpec[] = [];
   const graveSpots: ChunkGraveSpec[] = [];
   const coverZones: CoverZone[] = [];
+  const interiorZones: InteriorZone[] = [];
+  const lockerSpots: ChunkLockerSpot[] = [];
   const decor: DecorProp[] = [];
 
-  const hasFountain = biome === 'square' && (isHomeChunk || rand() < 0.58);
+  const SQUARE_SIGNS: Array<[string, string]> = [
+    ['MART', '#f0c858'],
+    ['PHARM', '#58c9b9'],
+    ['DINER', '#f0715a'],
+    ['PAWN', '#e8a84a'],
+    ['GEAR', '#8ce04f'],
+    ['CAFE', '#f2b880'],
+  ];
+  const CEMETERY_SIGNS: Array<[string, string]> = [
+    ['CHAPEL', '#8cd4c8'],
+    ['CRYPT', '#a8b8c8'],
+    ['TOMB', '#c8a87a'],
+    ['MEMORIAL', '#9ec4d4'],
+  ];
+  const SUBWAY_SIGNS: Array<[string, string]> = [
+    ['TICKETS', '#f0c858'],
+    ['METRO', '#58c9b9'],
+    ['MAINT', '#e88b4a'],
+    ['EXIT', '#6bd17b'],
+  ];
+  const ROOFTOP_SIGNS: Array<[string, string]> = [
+    ['RADIO', '#58c9b9'],
+    ['HVAC', '#e8a84a'],
+    ['SHED', '#f0715a'],
+    ['TOWER', '#c8b8f0'],
+  ];
+
+  const pushInteriorLockers = (ix: number, iy: number, iw: number, baseId: string) => {
+    const count = iw >= 140 ? 2 : 1;
+    if (count === 2) {
+      lockerSpots.push({
+        id: `${baseId}:lk0`,
+        x: originX + ix + 14,
+        y: originY + iy + 24,
+        w: 28,
+        h: 16,
+        kind: rand() < 0.55 ? 'locker' : 'shelf',
+      });
+      lockerSpots.push({
+        id: `${baseId}:lk1`,
+        x: originX + ix + iw - 42,
+        y: originY + iy + 24,
+        w: 28,
+        h: 16,
+        kind: rand() < 0.55 ? 'shelf' : 'locker',
+      });
+    } else {
+      lockerSpots.push({
+        id: `${baseId}:lk0`,
+        x: originX + ix + Math.round(iw / 2) - 14,
+        y: originY + iy + 24,
+        w: 28,
+        h: 16,
+        kind: rand() < 0.5 ? 'locker' : 'shelf',
+      });
+    }
+  };
+
+  const hasFountain = biome === 'square' && isHomeChunk && rand() < 0.0; // keep open lot clean like Image 2!
   const hasSubwayTrack = biome === 'subway';
 
   // Helper to check collision against existing local obstacles
@@ -313,33 +376,48 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
 
     if (biome === 'square') {
       const roll = rand();
-      if (roll < 0.48) {
-        // Teal or Brick storefront building with overhead awning cover!
-        const bw = 128 + Math.floor(rand() * 26);
-        const bh = 74 + Math.floor(rand() * 14);
-        const ox = q.x + 26 + Math.floor(rand() * Math.max(10, q.w - bw - 60));
-        const oy = q.y + 20 + Math.floor(rand() * Math.max(10, q.h - bh - 70));
-        if (canPlaceLocal(ox, oy, bw, bh, 24)) {
+      if (roll < 0.56) {
+        // Open-front enterable storefront bay (Image 2 style): thin back wall only so players walk right inside to loot!
+        const bw = 148 + Math.floor(rand() * 24);
+        const bh = 86;
+        const ox = q.x + 26 + Math.floor(rand() * Math.max(10, q.w - bw - 48));
+        const oy = q.y + 18 + Math.floor(rand() * Math.max(10, q.h - bh - 56));
+        if (canPlaceLocal(ox, oy, bw, bh, 20)) {
+          const isTeal = rand() < 0.55;
+          const [signText, signColor] = SQUARE_SIGNS[Math.floor(rand() * SQUARE_SIGNS.length)];
+          // Thin non-trapping back wall along top edge only — open sides & wide open south entrance!
           obstacles.push({
-            id: `${key}:bldg-${qi}`,
-            kind: rand() < 0.55 ? 'building_teal' : 'building_brick',
+            id: `${key}:bldg-back-${qi}`,
+            kind: isTeal ? 'building_teal' : 'building_brick',
             x: originX + ox,
             y: originY + oy,
             w: bw,
-            h: bh,
+            h: 22,
             blocksBullets: true,
           });
-          // Overhead awning protruding south for Acid Rain shelter!
-          coverZones.push({
-            x: originX + ox - 8,
-            y: originY + oy + bh - 6,
-            w: bw + 16,
-            h: 48,
-            kind: 'awning',
+          interiorZones.push({
+            x: originX + ox,
+            y: originY + oy + 22,
+            w: bw,
+            h: bh - 22,
+            kind: 'storefront',
+            roofColor: isTeal ? '#3f5254' : '#4a3d3c',
+            trimColor: '#d2c2ac',
+            signText,
+            signColor,
+            signSeed: Math.floor(rand() * 10000),
           });
-          // Companion dumpster or bench next to building
+          pushInteriorLockers(ox, oy, bw, `${key}:sq-${qi}`);
+          coverZones.push({
+            x: originX + ox,
+            y: originY + oy,
+            w: bw,
+            h: bh + 18,
+            kind: 'roof',
+          });
+          // Companion dumpster or bench outside storefront
           const dx = ox + bw + 14;
-          const dy = oy + bh - 34;
+          const dy = oy + 6;
           if (canPlaceLocal(dx, dy, 48, 28, 8)) {
             obstacles.push({
               id: `${key}:dmp-${qi}`,
@@ -351,7 +429,7 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
               blocksBullets: true,
             });
           } else {
-            decor.push({ kind: 'trashbag', x: ox - 18, y: oy + bh - 20, w: 16, h: 16, seed: seed + qi });
+            decor.push({ kind: 'trashbag', x: ox - 18, y: oy + 12, w: 16, h: 16, seed: seed + qi });
           }
         }
       } else if (roll < 0.78) {
@@ -433,24 +511,41 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
       }
     } else if (biome === 'cemetery') {
       const roll = rand();
-      if (roll < 0.52) {
-        const ox = q.x + 36 + Math.floor(rand() * 140);
-        const oy = q.y + 24 + Math.floor(rand() * 72);
-        if (canPlaceLocal(ox, oy, 78, 56, 20)) {
+      if (roll < 0.62) {
+        // Open-front stone chapel / mausoleum shelter (walk right inside to loot!)
+        const bw = 132 + Math.floor(rand() * 24);
+        const bh = 82;
+        const ox = q.x + 28 + Math.floor(rand() * Math.max(10, q.w - bw - 48));
+        const oy = q.y + 20 + Math.floor(rand() * Math.max(10, q.h - bh - 48));
+        if (canPlaceLocal(ox, oy, bw, bh, 20)) {
+          const [signText, signColor] = CEMETERY_SIGNS[Math.floor(rand() * CEMETERY_SIGNS.length)];
           obstacles.push({
-            id: `${key}:cr-${qi}`,
+            id: `${key}:chapel-back-${qi}`,
             kind: 'crypt',
             x: originX + ox,
             y: originY + oy,
-            w: 78,
-            h: 56,
+            w: bw,
+            h: 22,
             blocksBullets: true,
           });
+          interiorZones.push({
+            x: originX + ox,
+            y: originY + oy + 22,
+            w: bw,
+            h: bh - 22,
+            kind: 'chapel',
+            roofColor: '#3a4245',
+            trimColor: '#8d9899',
+            signText,
+            signColor,
+            signSeed: Math.floor(rand() * 10000),
+          });
+          pushInteriorLockers(ox, oy, bw, `${key}:cm-${qi}`);
           coverZones.push({
-            x: originX + ox - 16,
-            y: originY + oy - 8,
-            w: 110,
-            h: 92,
+            x: originX + ox,
+            y: originY + oy,
+            w: bw,
+            h: bh + 14,
             kind: 'roof',
           });
         }
@@ -539,6 +634,45 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
           });
         }
       }
+      if (rand() < 0.65) {
+        // Open-front subway ticket booth / maintenance bay on platform (clear of track pit!)
+        const bw = 138;
+        const bh = 74;
+        const ox = qi % 2 === 0 ? 116 + Math.floor(rand() * 44) : CHUNK_W - 268 - Math.floor(rand() * 44);
+        const oy = qi < 2 ? 78 : CHUNK_H - 162;
+        if (canPlaceLocal(ox, oy, bw, bh, 14)) {
+          const [signText, signColor] = SUBWAY_SIGNS[Math.floor(rand() * SUBWAY_SIGNS.length)];
+          obstacles.push({
+            id: `${key}:booth-back-${qi}`,
+            kind: 'pillar',
+            x: originX + ox,
+            y: originY + oy,
+            w: bw,
+            h: 22,
+            blocksBullets: true,
+          });
+          interiorZones.push({
+            x: originX + ox,
+            y: originY + oy + 22,
+            w: bw,
+            h: bh - 22,
+            kind: 'booth',
+            roofColor: '#363d4a',
+            trimColor: '#d4a64a',
+            signText,
+            signColor,
+            signSeed: Math.floor(rand() * 10000),
+          });
+          pushInteriorLockers(ox, oy, bw, `${key}:sb-${qi}`);
+          coverZones.push({
+            x: originX + ox,
+            y: originY + oy,
+            w: bw,
+            h: bh + 12,
+            kind: 'tunnel',
+          });
+        }
+      }
       if (rand() < 0.5) {
         const fx = q.x + 36 + Math.floor(rand() * 140);
         const fy = qi < 2 ? 120 : CHUNK_H - 142;
@@ -557,30 +691,45 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
     } else {
       // Rooftop: brick penthouse / water tower / AC units / chain-link edge
       const roll = rand();
-      if (roll < 0.34) {
-        const bw = 114;
-        const bh = 68;
-        const ox = q.x + 28 + Math.floor(rand() * 120);
-        const oy = q.y + 24 + Math.floor(rand() * 72);
-        if (canPlaceLocal(ox, oy, bw, bh, 22)) {
+      if (roll < 0.54) {
+        // Open-front rooftop penthouse shed (walk inside for shelter & lockers!)
+        const bw = 144;
+        const bh = 82;
+        const ox = q.x + 28 + Math.floor(rand() * Math.max(10, q.w - bw - 48));
+        const oy = q.y + 20 + Math.floor(rand() * Math.max(10, q.h - bh - 48));
+        if (canPlaceLocal(ox, oy, bw, bh, 20)) {
+          const [signText, signColor] = ROOFTOP_SIGNS[Math.floor(rand() * ROOFTOP_SIGNS.length)];
           obstacles.push({
-            id: `${key}:ph-${qi}`,
+            id: `${key}:ph-back-${qi}`,
             kind: 'building_brick',
             x: originX + ox,
             y: originY + oy,
             w: bw,
-            h: bh,
+            h: 22,
             blocksBullets: true,
           });
+          interiorZones.push({
+            x: originX + ox,
+            y: originY + oy + 22,
+            w: bw,
+            h: bh - 22,
+            kind: 'penthouse',
+            roofColor: '#41404a',
+            trimColor: '#a68c74',
+            signText,
+            signColor,
+            signSeed: Math.floor(rand() * 10000),
+          });
+          pushInteriorLockers(ox, oy, bw, `${key}:rt-${qi}`);
           coverZones.push({
-            x: originX + ox - 8,
-            y: originY + oy + bh - 4,
-            w: bw + 16,
-            h: 48,
-            kind: 'awning',
+            x: originX + ox,
+            y: originY + oy,
+            w: bw,
+            h: bh + 16,
+            kind: 'roof',
           });
         }
-      } else if (roll < 0.56) {
+      } else if (roll < 0.72) {
         const ox = q.x + 60 + Math.floor(rand() * 140);
         const oy = q.y + 38 + Math.floor(rand() * 80);
         if (canPlaceLocal(ox, oy, 64, 64, 20)) {
@@ -751,6 +900,8 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
     graveSpots,
     stashSpot,
     coverZones,
+    interiorZones,
+    lockerSpots,
     decor,
     hasFountain,
     hasSubwayTrack,
@@ -772,11 +923,8 @@ function drawTreeSprite(
   x: number,
   y: number,
   w: number,
-  biome: MapId
+  _biome: MapId
 ): void {
-  const leafDark = biome === 'cemetery' ? '#2c3d2f' : '#4a5a32';
-  const leafMid = biome === 'cemetery' ? '#3d5440' : '#6c7c41';
-  const leafHi = biome === 'cemetery' ? '#567054' : '#8fa052';
   const cx = x + w / 2;
   const trunkW = Math.max(8, Math.round(w * 0.24));
   const trunkH = Math.round(w * 0.38);
@@ -797,6 +945,7 @@ function drawTreeSprite(
   ctx.fillRect(Math.round(cx - trunkW / 2 + 2), Math.round(trunkY), Math.max(2, Math.round(trunkW * 0.4)), trunkH - 2);
 
   // Layered scalloped pixel canopy clusters (matching Image 1!)
+  // Moss-draped dark gnarled olive tree palette matching Image 2
   const blobs = [
     { ox: -w * 0.2, oy: w * 0.44, r: w * 0.28 },
     { ox: w * 0.2, oy: w * 0.46, r: w * 0.26 },
@@ -805,34 +954,35 @@ function drawTreeSprite(
     { ox: w * 0.16, oy: w * 0.2, r: w * 0.2 },
     { ox: 0, oy: w * 0.08, r: w * 0.22 },
   ];
-  // Outer dark ink outline
-  ctx.fillStyle = '#121412';
+  ctx.fillStyle = '#24231e';
   for (const b of blobs) {
     ctx.beginPath();
-    ctx.arc(cx + b.ox, y + b.oy, b.r + 2.5, 0, Math.PI * 2);
+    ctx.arc(cx + b.ox, y + b.oy, b.r + 2, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Shadow foliage layer
-  ctx.fillStyle = leafDark;
+  ctx.fillStyle = '#3d3a30';
   for (const b of blobs) {
     ctx.beginPath();
     ctx.arc(cx + b.ox, y + b.oy + 1, b.r, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Mid foliage layer
-  ctx.fillStyle = leafMid;
+  ctx.fillStyle = '#524e3f';
   for (const b of blobs) {
     ctx.beginPath();
     ctx.arc(cx + b.ox - 1, y + b.oy - 2, b.r * 0.84, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Sunlit olive top highlights
-  ctx.fillStyle = leafHi;
+  ctx.fillStyle = '#6b634b';
   for (let i = 2; i < blobs.length; i++) {
     const b = blobs[i];
     ctx.beginPath();
     ctx.arc(cx + b.ox - 2, y + b.oy - b.r * 0.26, b.r * 0.48, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // Hanging Spanish moss tendrils (Image 2 signature!)
+  ctx.fillStyle = '#3a382e';
+  for (let m = -2; m <= 2; m++) {
+    ctx.fillRect(Math.round(cx + m * (w * 0.14)), Math.round(y + w * 0.56), 2, 6 + Math.abs(m) * 2);
   }
 }
 
@@ -947,97 +1097,65 @@ function drawDecorProp(ctx: CanvasRenderingContext2D, d: DecorProp, biome: MapId
 function drawChunkBordersAndBridges(
   ctx: CanvasRenderingContext2D,
   chunk: ChunkData,
-  rand: () => number,
-  wallFill: string,
-  wallTop: string,
-  wallSeam: string,
-  trim: string | null,
-  bridgeAccent: string,
+  _rand: () => number,
+  _wallFill: string,
+  _wallTop: string,
+  _wallSeam: string,
+  _trim: string | null,
+  _bridgeAccent: string,
   neighborBiomes: { n: MapId; s: MapId; w: MapId; e: MapId }
 ): void {
-  const t = CHUNK_WALL_T;
-  const hSegTop = CHUNK_H / 2 - CHUNK_ARCH_H_HALF;
-  const vSegLeft = CHUNK_W / 2 - CHUNK_ARCH_V_HALF;
+  // Open seamless street/chain-link perimeter (Image 2 aesthetic — zero blocking border walls!)
+  ctx.fillStyle = 'rgba(84, 80, 86, 0.35)';
+  ctx.fillRect(0, 0, CHUNK_W, 4);
+  ctx.fillRect(0, CHUNK_H - 4, CHUNK_W, 4);
+  ctx.fillRect(0, 0, 4, CHUNK_H);
+  ctx.fillRect(CHUNK_W - 4, 0, 4, CHUNK_H);
 
-  const paintBridge = (x: number, y: number, w: number, h: number, horiz: boolean, accent: string) => {
-    ctx.fillStyle = '#20242a';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = '#2c3138';
-    if (horiz) {
-      for (let bx = x + 6; bx < x + w - 6; bx += 22) ctx.fillRect(bx, y + 6, 14, h - 12);
-      ctx.fillStyle = accent;
-      ctx.fillRect(x, y, w, 3);
-      ctx.fillRect(x, y + h - 3, w, 3);
-    } else {
-      for (let by = y + 6; by < y + h - 6; by += 22) ctx.fillRect(x + 6, by, w - 12, 14);
-      ctx.fillStyle = accent;
-      ctx.fillRect(x, y, 3, h);
-      ctx.fillRect(x + w - 3, y, 3, h);
-    }
+  // Subtle decorative chain-link segments near corners only (visual framing, non-solid!)
+  ctx.strokeStyle = 'rgba(72, 68, 70, 0.65)';
+  ctx.lineWidth = 2;
+  const fenceSeg = (x1: number, y1: number, x2: number, y2: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
   };
-
-  paintBridge(CHUNK_W / 2 - CHUNK_ARCH_V_HALF, 0, CHUNK_ARCH_V_HALF * 2, t, false, bridgeAccent);
-  paintBridge(CHUNK_W / 2 - CHUNK_ARCH_V_HALF, CHUNK_H - t, CHUNK_ARCH_V_HALF * 2, t, false, bridgeAccent);
-  paintBridge(0, CHUNK_H / 2 - CHUNK_ARCH_H_HALF, t, CHUNK_ARCH_H_HALF * 2, true, bridgeAccent);
-  paintBridge(CHUNK_W - t, CHUNK_H / 2 - CHUNK_ARCH_H_HALF, t, CHUNK_ARCH_H_HALF * 2, true, bridgeAccent);
-
-  const drawWall = (x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = '#0e1013';
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = wallFill;
-    ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
-    ctx.fillStyle = wallTop;
-    ctx.fillRect(x + 4, y + 4, w - 8, Math.max(4, h - 12));
-    ctx.fillStyle = wallSeam;
-    for (let bx = x + 16; bx < x + w - 4; bx += 22) ctx.fillRect(bx, y + 2, 2, h - 4);
-    for (let by = y + 12; by < y + h - 4; by += 12) ctx.fillRect(x + 2, by, w - 4, 2);
-    if (trim) {
-      ctx.fillStyle = trim;
-      for (let mx = x + 4; mx < x + w - 12; mx += 16) {
-        if (rand() < 0.65) ctx.fillRect(mx, y + 2, 8 + Math.floor(rand() * 6), 4);
-      }
-    }
-  };
-
-  drawWall(0, 0, vSegLeft, t);
-  drawWall(CHUNK_W / 2 + CHUNK_ARCH_V_HALF, 0, vSegLeft, t);
-  drawWall(0, CHUNK_H - t, vSegLeft, t);
-  drawWall(CHUNK_W / 2 + CHUNK_ARCH_V_HALF, CHUNK_H - t, vSegLeft, t);
-  drawWall(0, 0, t, hSegTop);
-  drawWall(0, CHUNK_H / 2 + CHUNK_ARCH_H_HALF, t, hSegTop);
-  drawWall(CHUNK_W - t, 0, t, hSegTop);
-  drawWall(CHUNK_W - t, CHUNK_H / 2 + CHUNK_ARCH_H_HALF, t, hSegTop);
+  fenceSeg(28, 12, 180, 12);
+  fenceSeg(CHUNK_W - 180, 12, CHUNK_W - 28, 12);
+  fenceSeg(28, CHUNK_H - 12, 180, CHUNK_H - 12);
+  fenceSeg(CHUNK_W - 180, CHUNK_H - 12, CHUNK_W - 28, CHUNK_H - 12);
 
   // Subtle weathered biome signpost markers when crossing biome borders
   const labelFor: Record<MapId, { txt: string; color: string }> = {
-    square: { txt: 'SQUARE', color: '#d4a253' },
-    cemetery: { txt: 'CEMETERY', color: '#78b8ad' },
-    subway: { txt: 'SUBWAY', color: '#c8b16a' },
-    rooftop: { txt: 'ROOFTOP', color: '#c97c52' },
+    square: { txt: 'TOWN LOT', color: '#e6d8a8' },
+    cemetery: { txt: 'CEMETERY', color: '#9ed4c4' },
+    subway: { txt: 'SUBWAY', color: '#e0c980' },
+    rooftop: { txt: 'ROOFTOP', color: '#e0a078' },
   };
-  ctx.font = '700 10px "Silkscreen", "Barlow Condensed", sans-serif';
+  ctx.font = '700 10px "Silkscreen", sans-serif';
   ctx.textAlign = 'center';
   const sign = (txt: string, x: number, y: number, color: string) => {
-    ctx.fillStyle = 'rgba(10, 12, 16, 0.85)';
+    ctx.fillStyle = 'rgba(18, 18, 22, 0.72)';
     ctx.fillText(txt, x + 1, y + 1);
     ctx.fillStyle = color;
     ctx.fillText(txt, x, y);
   };
   if (neighborBiomes.e !== chunk.biome) {
     const l = labelFor[neighborBiomes.e];
-    sign(`${l.txt} →`, CHUNK_W - 102, CHUNK_H / 2 + 4, l.color);
+    sign(`${l.txt} →`, CHUNK_W - 88, CHUNK_H / 2 + 4, l.color);
   }
   if (neighborBiomes.w !== chunk.biome) {
     const l = labelFor[neighborBiomes.w];
-    sign(`← ${l.txt}`, 102, CHUNK_H / 2 + 4, l.color);
+    sign(`← ${l.txt}`, 88, CHUNK_H / 2 + 4, l.color);
   }
   if (neighborBiomes.n !== chunk.biome) {
     const l = labelFor[neighborBiomes.n];
-    sign(`↑ ${l.txt}`, CHUNK_W / 2, 66, l.color);
+    sign(`↑ ${l.txt}`, CHUNK_W / 2, 34, l.color);
   }
   if (neighborBiomes.s !== chunk.biome) {
     const l = labelFor[neighborBiomes.s];
-    sign(`↓ ${l.txt}`, CHUNK_W / 2, CHUNK_H - 58, l.color);
+    sign(`↓ ${l.txt}`, CHUNK_W / 2, CHUNK_H - 28, l.color);
   }
 }
 
@@ -1064,137 +1182,187 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
     e: getChunkBiome(worldSeed, chunk.cx + 1, chunk.cy),
   };
 
-  // Brightened Dusk-Lit Biome Ground Palettes (eliminates pitch-black empty grids!)
+  // Image 2 Clean Muted Overcast Biome Ground Palettes!
   if (chunk.biome === 'square') {
-    ctx.fillStyle = '#3d424a';
+    // Open olive-sage grass field
+    ctx.fillStyle = '#7f855c';
     ctx.fillRect(0, 0, CHUNK_W, CHUNK_H);
-    const cobbles = ['#5c6169', '#646a73', '#6b717a', '#555b63', '#61666f'];
-    const tw = 24;
-    const th = 16;
-    for (let row = 0; row < Math.ceil(CHUNK_H / th); row++) {
-      const off = row % 2 === 0 ? 0 : tw / 2;
-      for (let col = -1; col < Math.ceil(CHUNK_W / tw) + 1; col++) {
-        const x = col * tw + off;
-        const y = row * th;
-        const cx = x + tw / 2;
-        const cy = y + th / 2;
-        const distC = Math.hypot(cx - CHUNK_W / 2, cy - CHUNK_H / 2);
-        let fill = cobbles[Math.floor(rand() * cobbles.length)];
-        if (chunk.hasFountain && distC > 84 && distC < 134) {
-          fill = (row + col) % 2 === 0 ? '#7c786e' : '#6b675e';
-        } else if (Math.abs(cx - CHUNK_W / 2) < 64 || Math.abs(cy - CHUNK_H / 2) < 64) {
-          if (rand() < 0.78) fill = '#736f66';
+    const grassVars = ['#7b8259', '#838a5f', '#787e57', '#878d62'];
+    for (let y = 0; y < CHUNK_H; y += 32) {
+      for (let x = 0; x < CHUNK_W; x += 32) {
+        ctx.fillStyle = grassVars[Math.floor(rand() * grassVars.length)];
+        ctx.fillRect(x, y, 32, 32);
+        if (rand() < 0.22) {
+          ctx.fillStyle = '#686e4b';
+          ctx.fillRect(x + 8, y + 12, 3, 4);
+          ctx.fillRect(x + 12, y + 14, 2, 3);
         }
-        ctx.fillStyle = fill;
-        ctx.fillRect(x + 1, y + 1, tw - 2, th - 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.06)';
-        ctx.fillRect(x + 1, y + 1, tw - 2, 2);
       }
     }
+    // North purple-slate asphalt parking lot + white lane stripes (Image 2 signature!)
+    ctx.fillStyle = '#757077';
+    ctx.fillRect(0, 0, CHUNK_W, 148);
+    ctx.fillStyle = '#635e66';
+    ctx.fillRect(0, 144, CHUNK_W, 8);
+    ctx.fillStyle = 'rgba(220, 216, 212, 0.55)';
+    for (let sx = 120; sx < CHUNK_W - 120; sx += 112) {
+      ctx.fillRect(sx, 54, 4, 84);
+    }
+    // West asphalt street band
+    ctx.fillStyle = '#7a757d';
+    ctx.fillRect(0, 0, 108, CHUNK_H);
+    ctx.fillStyle = '#615c63';
+    ctx.fillRect(108, 0, 8, CHUNK_H);
+    // Clean sandy-tan dirt footpath cutting across the open lot (Image 2!)
+    ctx.fillStyle = '#9e936b';
+    ctx.fillRect(CHUNK_W / 2 - 44, 152, 88, CHUNK_H - 152);
+    ctx.fillRect(116, CHUNK_H / 2 - 38, CHUNK_W - 116, 76);
+    ctx.fillStyle = '#a89d75';
+    for (let p = 0; p < 28; p++) {
+      ctx.fillRect(
+        Math.floor(rand() * (CHUNK_W - 160)) + 130,
+        Math.floor(rand() * (CHUNK_H - 180)) + 160,
+        12,
+        6
+      );
+    }
+    // Strewn white paper litter specks (Image 2 signature!)
+    ctx.fillStyle = 'rgba(228, 226, 220, 0.65)';
+    for (let i = 0; i < 18; i++) {
+      const lx = Math.floor(rand() * (CHUNK_W - 140)) + 70;
+      const ly = Math.floor(rand() * (CHUNK_H - 120)) + 60;
+      ctx.fillRect(lx, ly, 7, 5);
+    }
+    // Side railway tracks along right edge
+    ctx.fillStyle = '#605a54';
+    ctx.fillRect(CHUNK_W - 56, 0, 56, CHUNK_H);
+    ctx.fillStyle = '#473c32';
+    for (let ty = 6; ty < CHUNK_H; ty += 18) {
+      ctx.fillRect(CHUNK_W - 48, ty, 38, 6);
+    }
+    ctx.fillStyle = '#8b8d94';
+    ctx.fillRect(CHUNK_W - 40, 0, 3, CHUNK_H);
+    ctx.fillRect(CHUNK_W - 22, 0, 3, CHUNK_H);
+
     drawChunkBordersAndBridges(ctx, chunk, rand, '#4b515a', '#646c75', '#2a2f36', '#5e784f', '#d9a441', neighborBiomes);
   } else if (chunk.biome === 'cemetery') {
-    const grass = ['#44614b', '#4d6e55', '#3c5442', '#56785e'];
-    for (let y = 0; y < CHUNK_H; y += 16) {
-      for (let x = 0; x < CHUNK_W; x += 16) {
-        ctx.fillStyle = grass[Math.floor(rand() * grass.length)];
-        ctx.fillRect(x, y, 16, 16);
-        if (rand() < 0.3) {
-          ctx.fillStyle = '#688f6c';
-          ctx.fillRect(x + 4, y + 6, 2, 4);
-          ctx.fillRect(x + 8, y + 5, 2, 5);
-        }
-      }
-    }
-    const stone = ['#747d82', '#808a8f', '#646c70'];
-    for (let x = CHUNK_WALL_T; x < CHUNK_W - CHUNK_WALL_T; x += 24) {
-      for (let y = CHUNK_H / 2 - 44; y < CHUNK_H / 2 + 44; y += 24) {
-        ctx.fillStyle = stone[Math.floor(rand() * stone.length)];
-        ctx.fillRect(x + 1, y + 1, 22, 22);
-      }
-    }
-    for (let y = CHUNK_WALL_T; y < CHUNK_H - CHUNK_WALL_T; y += 24) {
-      for (let x = CHUNK_W / 2 - 44; x < CHUNK_W / 2 + 44; x += 24) {
-        ctx.fillStyle = stone[Math.floor(rand() * stone.length)];
-        ctx.fillRect(x + 1, y + 1, 22, 22);
-      }
-    }
-    drawChunkBordersAndBridges(ctx, chunk, rand, '#454e52', '#5d686e', '#262b2e', '#4d7357', '#78bfb5', neighborBiomes);
-  } else if (chunk.biome === 'subway') {
-    const tiles = ['#616873', '#6b727d', '#575e69'];
+    const grass = ['#606d55', '#67745c', '#59664e', '#6f7c63'];
     for (let y = 0; y < CHUNK_H; y += 24) {
       for (let x = 0; x < CHUNK_W; x += 24) {
+        ctx.fillStyle = grass[Math.floor(rand() * grass.length)];
+        ctx.fillRect(x, y, 24, 24);
+      }
+    }
+    ctx.fillStyle = '#928868';
+    ctx.fillRect(0, CHUNK_H / 2 - 42, CHUNK_W, 84);
+    ctx.fillRect(CHUNK_W / 2 - 42, 0, 84, CHUNK_H);
+    drawChunkBordersAndBridges(ctx, chunk, rand, '#454e52', '#5d686e', '#262b2e', '#4d7357', '#78bfb5', neighborBiomes);
+  } else if (chunk.biome === 'subway') {
+    const tiles = ['#6d6c75', '#76757e', '#64636b'];
+    for (let y = 0; y < CHUNK_H; y += 32) {
+      for (let x = 0; x < CHUNK_W; x += 32) {
         ctx.fillStyle = tiles[Math.floor(rand() * tiles.length)];
-        ctx.fillRect(x + 1, y + 1, 22, 22);
-        if ((x / 24 + y / 24) % 4 === 0) {
-          ctx.fillStyle = 'rgba(255,255,255,0.05)';
-          ctx.fillRect(x + 2, y + 2, 20, 4);
-        }
+        ctx.fillRect(x + 1, y + 1, 30, 30);
       }
     }
     const trackTop = CHUNK_H / 2 - 76;
     const trackH = 152;
-    ctx.fillStyle = '#25282e';
+    ctx.fillStyle = '#363338';
     ctx.fillRect(0, trackTop, CHUNK_W, trackH);
-    ctx.fillStyle = '#5c4536';
+    ctx.fillStyle = '#5c4b3c';
     for (let x = 8; x < CHUNK_W; x += 22) {
       ctx.fillRect(x, trackTop + 14, 10, 44);
       ctx.fillRect(x, trackTop + trackH - 58, 10, 44);
     }
-    ctx.fillStyle = '#9aa5b5';
+    ctx.fillStyle = '#a0a2ab';
     ctx.fillRect(0, trackTop + 22, CHUNK_W, 4);
     ctx.fillRect(0, trackTop + 46, CHUNK_W, 4);
     ctx.fillRect(0, trackTop + trackH - 50, CHUNK_W, 4);
     ctx.fillRect(0, trackTop + trackH - 26, CHUNK_W, 4);
-    ctx.fillStyle = '#dfa83c';
-    ctx.fillRect(0, trackTop - 12, CHUNK_W, 10);
-    ctx.fillRect(0, trackTop + trackH + 2, CHUNK_W, 10);
-    ctx.fillStyle = '#946819';
-    for (let x = 0; x < CHUNK_W; x += 12) {
-      ctx.fillRect(x, trackTop - 10, 4, 6);
-      ctx.fillRect(x, trackTop + trackH + 4, 4, 6);
-    }
+    ctx.fillStyle = '#d4a64a';
+    ctx.fillRect(0, trackTop - 10, CHUNK_W, 8);
+    ctx.fillRect(0, trackTop + trackH + 2, CHUNK_W, 8);
     drawChunkBordersAndBridges(ctx, chunk, rand, '#454d59', '#616c7d', '#242930', null, '#e3be5b', neighborBiomes);
   } else {
-    // Rooftop: bright weathered concrete slabs + tan walkways + crisp painted safety markings!
-    ctx.fillStyle = '#40444d';
+    // Rooftop: clean muted slate-concrete matching Image 2
+    ctx.fillStyle = '#736f75';
     ctx.fillRect(0, 0, CHUNK_W, CHUNK_H);
-    const slabs = ['#5f646e', '#696e78', '#575c66', '#646973'];
+    const slabs = ['#757077', '#7d787f', '#6d6970'];
     for (let y = 0; y < CHUNK_H; y += 32) {
       for (let x = 0; x < CHUNK_W; x += 32) {
         ctx.fillStyle = slabs[Math.floor(rand() * slabs.length)];
         ctx.fillRect(x + 1, y + 1, 30, 30);
-        ctx.fillStyle = 'rgba(255,255,255,0.06)';
-        ctx.fillRect(x + 1, y + 1, 30, 2);
-        if (rand() < 0.24) {
-          ctx.fillStyle = '#484d57';
-          ctx.fillRect(x + 6, y + 10, 14, 2);
+      }
+    }
+    ctx.fillStyle = 'rgba(158, 147, 107, 0.5)';
+    ctx.fillRect(CHUNK_W / 2 - 48, 0, 96, CHUNK_H);
+    ctx.fillRect(0, CHUNK_H / 2 - 44, CHUNK_W, 88);
+    drawChunkBordersAndBridges(ctx, chunk, rand, '#545156', '#706c73', '#2e2c30', null, '#d98c5f', neighborBiomes);
+  }
+
+  // Render biome-matched enterable interior floors (roofs fade dynamically in engine.ts when standing inside!)
+  for (const iz of chunk.interiorZones) {
+    const ix = iz.x - chunk.originX;
+    const iy = iz.y - chunk.originY;
+    const baseFloor =
+      iz.kind === 'chapel'
+        ? '#4e5552'
+        : iz.kind === 'booth'
+          ? '#565c69'
+          : iz.kind === 'penthouse'
+            ? '#47454d'
+            : '#605b63';
+    const tileFloor =
+      iz.kind === 'chapel'
+        ? '#5b635e'
+        : iz.kind === 'booth'
+          ? '#656c7a'
+          : iz.kind === 'penthouse'
+            ? '#525059'
+            : '#6c6770';
+    ctx.fillStyle = baseFloor;
+    ctx.fillRect(ix, iy, iz.w, iz.h);
+    ctx.fillStyle = tileFloor;
+    for (let ty = iy + 2; ty < iy + iz.h - 2; ty += 16) {
+      for (let tx = ix + 2; tx < ix + iz.w - 2; tx += 16) {
+        if (iz.kind === 'penthouse') {
+          ctx.fillRect(tx, ty, 12, 12);
+          ctx.fillStyle = '#38363d';
+          ctx.fillRect(tx + 3, ty + 3, 6, 2);
+          ctx.fillRect(tx + 3, ty + 7, 6, 2);
+          ctx.fillStyle = tileFloor;
+        } else {
+          ctx.fillRect(tx, ty, 14, 14);
         }
       }
     }
-    // Painted crossing lane & hazard strips across rooftop yard
-    ctx.fillStyle = 'rgba(130, 122, 108, 0.55)';
-    ctx.fillRect(CHUNK_W / 2 - 48, CHUNK_WALL_T, 96, CHUNK_H - CHUNK_WALL_T * 2);
-    ctx.fillRect(CHUNK_WALL_T, CHUNK_H / 2 - 44, CHUNK_W - CHUNK_WALL_T * 2, 88);
-    ctx.fillStyle = 'rgba(224, 178, 92, 0.55)';
-    for (let x = 100; x < CHUNK_W - 100; x += 52) {
-      ctx.fillRect(x, 104, 28, 4);
-      ctx.fillRect(x, CHUNK_H - 108, 28, 4);
+    // Side framing lines + entrance threshold + subtle floor trim
+    ctx.fillStyle = '#343038';
+    ctx.fillRect(ix, iy, 4, iz.h);
+    ctx.fillRect(ix + iz.w - 4, iy, 4, iz.h);
+    if (iz.kind === 'storefront') {
+      ctx.fillStyle = '#992c2e';
+      ctx.fillRect(ix + Math.round(iz.w * 0.44), iy + iz.h - 8, 10, 4);
+      ctx.fillRect(ix + Math.round(iz.w * 0.48), iy + iz.h - 14, 6, 6);
+    } else if (iz.kind === 'booth') {
+      ctx.fillStyle = '#d4a64a';
+      ctx.fillRect(ix + 6, iy + iz.h - 5, iz.w - 12, 3);
+    } else if (iz.kind === 'chapel') {
+      ctx.fillStyle = '#6c8578';
+      ctx.fillRect(ix + Math.round(iz.w * 0.5) - 6, iy + 8, 12, 2);
+      ctx.fillRect(ix + Math.round(iz.w * 0.5) - 1, iy + 3, 2, 12);
     }
-    drawChunkBordersAndBridges(ctx, chunk, rand, '#545156', '#706c73', '#2e2c30', null, '#d98c5f', neighborBiomes);
+    ctx.fillStyle = 'rgba(220, 212, 188, 0.28)';
+    ctx.fillRect(ix + 8, iy + iz.h - 3, iz.w - 16, 2);
   }
 
   // Subtle shaded cover floor zones (awning / tunnel overhangs so players spot Acid Rain shelter instantly!)
   for (const cz of chunk.coverZones) {
-    if (cz.kind === 'canopy') continue; // Tree canopy draws itself
+    if (cz.kind === 'canopy') continue;
     const zx = cz.x - chunk.originX;
     const zy = cz.y - chunk.originY;
-    ctx.fillStyle = cz.kind === 'tunnel' ? 'rgba(10, 14, 18, 0.36)' : 'rgba(12, 16, 20, 0.28)';
+    ctx.fillStyle = cz.kind === 'tunnel' ? 'rgba(20, 20, 24, 0.22)' : 'rgba(24, 22, 26, 0.14)';
     ctx.fillRect(zx, zy, cz.w, cz.h);
-    ctx.strokeStyle = cz.kind === 'tunnel' ? 'rgba(140, 186, 178, 0.22)' : 'rgba(200, 150, 67, 0.18)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([6, 4]);
-    ctx.strokeRect(zx + 1, zy + 1, cz.w - 2, cz.h - 2);
-    ctx.setLineDash([]);
   }
 
   // Ground-level decor (sidewalk slabs, ladders, litter, cones, trashbags, bushes)
@@ -1213,78 +1381,143 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
 
     if (obs.kind === 'building_teal' || obs.kind === 'building_brick') {
       const isTeal = obs.kind === 'building_teal';
-      const wall = isTeal ? '#4a8f7d' : '#6c4237';
-      const wallDark = isTeal ? '#366b5e' : '#4f2f27';
-      const roof = isTeal ? '#4f5563' : '#4d4649';
+      const wall = isTeal ? '#468776' : '#704438';
+      const wallMid = isTeal ? '#3d7768' : '#5e372d';
+      const wallDark = isTeal ? '#2d594e' : '#452820';
+      const roof = isTeal ? '#484f5c' : '#4a4347';
+      const roofInner = isTeal ? '#3c424e' : '#3d373b';
       const trim = '#d2c2ac';
+      const trimShade = '#a69681';
+      const hashSeed = Math.abs((obs.x * 73) ^ (obs.y * 139));
 
-      // Ink outer outline
+      // Ground contact shadow + ink outer outline
+      ctx.fillStyle = 'rgba(8, 10, 14, 0.34)';
+      ctx.fillRect(ox - 2, oy + obs.h, obs.w + 8, 9);
       ctx.fillStyle = '#0e1013';
       ctx.fillRect(ox, oy, obs.w, obs.h);
-      // Roof top half (Image 1 flat-stone roof parapet)
-      const roofH = Math.round(obs.h * 0.48);
+
+      // Roof top half with stone parapet bezel & gravel depth
+      const roofH = Math.round(obs.h * 0.46);
       ctx.fillStyle = trim;
       ctx.fillRect(ox + 2, oy + 2, obs.w - 4, roofH);
+      ctx.fillStyle = trimShade;
+      ctx.fillRect(ox + 5, oy + roofH - 3, obs.w - 10, 5);
       ctx.fillStyle = roof;
-      ctx.fillRect(ox + 7, oy + 7, obs.w - 14, roofH - 8);
-      ctx.fillStyle = 'rgba(20, 22, 28, 0.35)';
-      ctx.fillRect(ox + 16, oy + 12, 14, 8);
-      ctx.fillRect(ox + obs.w - 38, oy + 16, 18, 6);
+      ctx.fillRect(ox + 6, oy + 6, obs.w - 12, roofH - 9);
+      ctx.fillStyle = roofInner;
+      ctx.fillRect(ox + 10, oy + 10, obs.w - 20, Math.max(4, roofH - 17));
+      // Gravel seam + rooftop HVAC / skylight units
+      ctx.fillStyle = 'rgba(18, 20, 26, 0.38)';
+      ctx.fillRect(ox + 14, oy + 11, 18, 11);
+      ctx.fillStyle = '#6c7584';
+      ctx.fillRect(ox + 15, oy + 12, 16, 9);
+      ctx.fillStyle = '#252b34';
+      ctx.fillRect(ox + 18, oy + 14, 5, 5);
+      ctx.fillRect(ox + 25, oy + 14, 4, 5);
+      // Skylight / vent pipe on right side
+      ctx.fillStyle = '#181c22';
+      ctx.fillRect(ox + obs.w - 36, oy + 12, 18, 10);
+      ctx.fillStyle = isTeal ? '#5f8b96' : '#85776f';
+      ctx.fillRect(ox + obs.w - 34, oy + 14, 14, 6);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillRect(ox + obs.w - 33, oy + 14, 6, 3);
 
-      // Front wall facade with weathered bricks/plaster
+      // Front wall facade with mortar/brick courses
       const fy = oy + roofH;
       const fh = obs.h - roofH - 2;
       ctx.fillStyle = wall;
       ctx.fillRect(ox + 2, fy, obs.w - 4, fh);
+      // Subtle horizontal masonry bands
+      ctx.fillStyle = wallMid;
+      for (let by = fy + 6; by < fy + fh - 6; by += 8) {
+        ctx.fillRect(ox + 2, by, obs.w - 4, 1);
+      }
+      // Brick/plaster weathered flecks
       ctx.fillStyle = wallDark;
-      ctx.fillRect(ox + 2, fy + fh - 6, obs.w - 4, 6);
-      ctx.fillRect(ox + 12, fy + 6, 10, 4);
-      ctx.fillRect(ox + obs.w - 28, fy + 10, 12, 4);
-
-      // Doorway + arched windows (Image 1 style)
-      const dw = 18;
-      const dh = Math.min(26, fh - 4);
-      const dx = ox + Math.round(obs.w / 2 - dw / 2);
-      const dy = oy + obs.h - dh - 2;
-      ctx.fillStyle = '#121518';
-      ctx.fillRect(dx - 2, dy - 2, dw + 4, dh + 2);
-      ctx.fillStyle = isTeal ? '#3b414c' : '#584846';
-      ctx.fillRect(dx, dy, dw, dh);
-      ctx.fillStyle = '#1b1f26';
-      ctx.fillRect(dx + dw - 4, dy + Math.round(dh * 0.55), 2, 2);
-
-      // Flanking windows
-      const winPositions = [ox + 14, ox + obs.w - 30];
-      for (const wx of winPositions) {
-        ctx.fillStyle = '#121518';
-        ctx.fillRect(wx, fy + 6, 16, Math.min(18, fh - 12));
-        ctx.fillStyle = '#6c97a8';
-        ctx.fillRect(wx + 2, fy + 8, 12, Math.min(14, fh - 16));
-        ctx.fillStyle = '#9ec4d4';
-        ctx.fillRect(wx + 3, fy + 9, 4, 6);
-        ctx.fillStyle = trim;
-        ctx.fillRect(wx - 1, fy + Math.min(22, fh - 8), 18, 3);
+      ctx.fillRect(ox + 2, fy + fh - 7, obs.w - 4, 7);
+      for (let bi = 0; bi < 6; bi++) {
+        const bx = ox + 8 + ((hashSeed + bi * 29) % Math.max(12, obs.w - 22));
+        const by = fy + 4 + ((hashSeed + bi * 17) % Math.max(8, fh - 14));
+        ctx.fillRect(bx, by, 7 + (bi % 2) * 3, 3);
       }
 
-      // Striped front overhang awning strip
+      // Stepped concrete threshold & recessed doorway
+      const dw = 20;
+      const dh = Math.min(27, fh - 4);
+      const dx = ox + Math.round(obs.w / 2 - dw / 2);
+      const dy = oy + obs.h - dh - 2;
+      ctx.fillStyle = '#8b8a82';
+      ctx.fillRect(dx - 5, oy + obs.h - 2, dw + 10, 5);
+      ctx.fillStyle = '#121518';
+      ctx.fillRect(dx - 2, dy - 3, dw + 4, dh + 3);
+      ctx.fillStyle = trimShade;
+      ctx.fillRect(dx - 3, dy - 3, dw + 6, 2);
+      ctx.fillStyle = isTeal ? '#353c47' : '#52413f';
+      ctx.fillRect(dx, dy, dw, dh);
+      // Door glass transom + brass handle
+      ctx.fillStyle = (hashSeed & 1) === 0 ? '#7898a3' : '#b8945e';
+      ctx.fillRect(dx + 3, dy + 3, dw - 6, 7);
+      ctx.fillStyle = 'rgba(255, 240, 200, 0.35)';
+      ctx.fillRect(dx + 4, dy + 4, 5, 3);
+      ctx.fillStyle = '#d4a652';
+      ctx.fillRect(dx + dw - 5, dy + Math.round(dh * 0.58), 2, 3);
+
+      // Flanking storefront windows (mix of warm dusk glow, cool glass & cracked panes)
+      const winPositions = [ox + 12, ox + obs.w - 30];
+      for (let wi = 0; wi < winPositions.length; wi++) {
+        const wx = winPositions[wi];
+        const wh = Math.min(19, fh - 12);
+        const litWarm = ((hashSeed >> wi) & 3) === 0;
+        ctx.fillStyle = '#121518';
+        ctx.fillRect(wx, fy + 6, 18, wh);
+        ctx.fillStyle = litWarm ? '#c49d56' : '#638c9e';
+        ctx.fillRect(wx + 2, fy + 8, 14, wh - 4);
+        // Window reflection diagonal + muntin cross
+        ctx.fillStyle = litWarm ? '#f0d892' : '#a6cddb';
+        ctx.fillRect(wx + 3, fy + 9, 5, Math.max(4, wh - 11));
+        ctx.fillStyle = '#1c2228';
+        ctx.fillRect(wx + 8, fy + 8, 1, wh - 4);
+        ctx.fillRect(wx + 2, fy + 8 + Math.floor((wh - 4) * 0.55), 14, 1);
+        // Stone sill ledge
+        ctx.fillStyle = trim;
+        ctx.fillRect(wx - 2, fy + 6 + wh - 1, 22, 3);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.fillRect(wx - 1, fy + 6 + wh + 2, 20, 2);
+      }
+
+      // Striped front overhang awning with crisp drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+      ctx.fillRect(ox + 5, oy + obs.h + 1, obs.w - 10, 4);
       ctx.fillStyle = '#14171c';
-      ctx.fillRect(ox + 4, oy + obs.h - 4, obs.w - 8, 6);
-      for (let ax = ox + 6; ax < ox + obs.w - 8; ax += 12) {
-        ctx.fillStyle = Math.floor((ax - ox) / 12) % 2 === 0 ? (isTeal ? '#3c7a6b' : '#8c4434') : '#c9bca8';
-        ctx.fillRect(ax, oy + obs.h - 3, 6, 4);
+      ctx.fillRect(ox + 3, oy + obs.h - 5, obs.w - 6, 7);
+      for (let ax = ox + 5; ax < ox + obs.w - 7; ax += 10) {
+        const stripe = Math.floor((ax - ox) / 10) % 2 === 0;
+        ctx.fillStyle = stripe ? (isTeal ? '#367566' : '#8f3f31') : '#d4c6ae';
+        ctx.fillRect(ax, oy + obs.h - 4, 5, 5);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+        ctx.fillRect(ax, oy + obs.h - 1, 5, 2);
       }
     } else if (obs.kind === 'dumpster') {
       ctx.fillStyle = '#0e1114';
       ctx.fillRect(ox, oy, obs.w, obs.h);
-      ctx.fillStyle = '#2a8c6c';
+      ctx.fillStyle = '#257a5e';
       ctx.fillRect(ox + 2, oy + 2, obs.w - 4, obs.h - 4);
-      ctx.fillStyle = '#1b2029';
+      // Recessed twin lids + rib lines
+      ctx.fillStyle = '#181e26';
       ctx.fillRect(ox + 4, oy + 4, Math.round(obs.w / 2 - 5), 11);
       ctx.fillRect(ox + Math.round(obs.w / 2 + 1), oy + 4, Math.round(obs.w / 2 - 5), 11);
-      ctx.fillStyle = '#3cb089';
+      ctx.fillStyle = '#2b3440';
+      ctx.fillRect(ox + 6, oy + 6, Math.round(obs.w / 2 - 9), 2);
+      ctx.fillRect(ox + Math.round(obs.w / 2 + 3), oy + 6, Math.round(obs.w / 2 - 9), 2);
+      ctx.fillStyle = '#38a380';
       ctx.fillRect(ox + 4, oy + 17, obs.w - 8, 5);
+      // Steel lift bar + hazard sticker
+      ctx.fillStyle = '#4c5866';
+      ctx.fillRect(ox + 3, oy + 16, obs.w - 6, 1);
       ctx.fillStyle = '#d4822e';
       ctx.fillRect(ox + 8, oy + 19, 8, 3);
+      ctx.fillStyle = '#1c242b';
+      ctx.fillRect(ox + 10, oy + 20, 4, 1);
     } else if (obs.kind === 'bench') {
       ctx.fillStyle = '#121216';
       ctx.fillRect(ox, oy, obs.w, obs.h);

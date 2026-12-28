@@ -275,7 +275,7 @@ export function TouchControls({
                 e.preventDefault();
                 onReload();
               }}
-              aria-label="Reload or active reload"
+              aria-label="Reload weapon"
               className={`pointer-events-auto touch-none flex h-12 w-12 flex-col items-center justify-center rounded-[3px] border-2 active:scale-95 ${
                 reloading
                   ? 'border-[#e0b25c] bg-[#362b17]/90 text-[#e0b25c]'

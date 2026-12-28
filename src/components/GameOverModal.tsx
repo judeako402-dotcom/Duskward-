@@ -39,17 +39,17 @@ export function GameOverModal({
   );
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-[#0c0f10]/84 px-4 py-6 backdrop-blur-[2px]">
+    <div className="modal-backdrop fixed inset-0 z-30 flex items-center justify-center px-4 py-6">
       <div className="pixel-panel flex max-h-[92vh] w-full max-w-md flex-col items-center overflow-y-auto px-7 py-6 text-center">
-        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#c9564b]">
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#e06a5e]">
           <Skull className="h-3.5 w-3.5" />
           <span>{hud.isNewBest && hud.score > 0 ? 'New Personal Best' : 'Area Overrun'}</span>
         </div>
-        <h2 className="font-pixel mb-4 text-3xl font-extrabold tracking-wider text-[#ddd9cc] uppercase">
+        <h2 className="font-pixel ui-title mb-4 text-3xl font-bold tracking-wider uppercase">
           Game Over
         </h2>
 
-        <div className="mb-4 grid w-full grid-cols-2 gap-3 border-y border-[#3b4240] py-3.5">
+        <div className="mb-4 grid w-full grid-cols-2 gap-3 border-y border-white/12 py-3.5">
           <div className="text-left">
             <div className="text-[11px] text-[#9e998b]">Score</div>
             <div className="font-num text-base font-bold text-[#e0b25c] tabular-nums">
@@ -77,7 +77,7 @@ export function GameOverModal({
         </div>
 
         {hud.runWeapons.length > 0 || activePerks.length > 0 || hud.runAchievements.length > 0 ? (
-          <div className="mb-4 flex w-full flex-col gap-2.5 border-b border-[#3b4240] pb-4 text-left">
+          <div className="mb-4 flex w-full flex-col gap-2.5 border-b border-white/12 pb-4 text-left">
             {hud.runWeapons.length > 0 ? (
               <div className="flex flex-col gap-1.5">
                 <div className="text-[11px] font-medium text-[#8a8679]">Weapons</div>

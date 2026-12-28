@@ -28,16 +28,16 @@ export function LeaderboardPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c0f10]/82 px-4 py-6 backdrop-blur-[2px]">
+    <div className="modal-backdrop fixed inset-0 z-40 flex items-center justify-center px-4 py-6">
       <div className="pixel-panel flex max-h-[88vh] w-full max-w-2xl flex-col px-6 py-6">
-        <div className="mb-5 flex items-center justify-between gap-4 border-b border-[#3b4240] pb-4">
+        <div className="mb-5 flex items-center justify-between gap-4 border-b border-white/12 pb-4">
           <div className="flex items-center gap-3">
-            <Trophy className="h-5 w-5 text-[#c89643]" />
+            <Trophy className="h-5 w-5 text-[#e0b25c]" />
             <div>
-              <h2 className="font-pixel text-2xl font-extrabold tracking-wider text-[#ddd9cc] uppercase">
+              <h2 className="font-pixel ui-title text-2xl font-bold tracking-wider uppercase">
                 Leaderboard
               </h2>
-              <p className="font-num text-[11px] text-[#9e998b]">Top 10 runs saved locally</p>
+              <p className="font-num text-[11px] text-[#b2ada0]">Top 10 runs saved locally</p>
             </div>
           </div>
           <button
@@ -63,7 +63,7 @@ export function LeaderboardPanel({
           ) : (
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#3b4240] text-xs font-medium text-[#9e998b]">
+                <tr className="border-b border-white/12 text-xs font-medium text-[#b2ada0]">
                   <th className="py-2 pr-3 font-medium">Rank</th>
                   <th className="py-2 pr-3 font-medium">Survivor</th>
                   <th className="py-2 pr-3 text-right font-medium">Score</th>
@@ -78,8 +78,8 @@ export function LeaderboardPanel({
                   return (
                     <tr
                       key={entry.id}
-                      className={`border-b border-[#2c3130] transition-colors ${
-                        isHighlighted ? 'bg-[#c89643]/14' : ''
+                      className={`border-b border-white/[0.07] transition-colors ${
+                        isHighlighted ? 'bg-[#e0b25c]/14' : ''
                       }`}
                     >
                       <td className="font-num py-2.5 pr-3 text-xs font-bold tabular-nums text-[#9e998b]">
@@ -130,7 +130,7 @@ export function LeaderboardPanel({
           )}
         </div>
 
-        <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#3b4240] pt-4">
+        <div className="mt-5 flex items-center justify-between gap-3 border-t border-white/12 pt-4">
           {entries.length > 0 ? (
             <button
               type="button"
