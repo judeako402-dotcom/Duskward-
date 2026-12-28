@@ -19,6 +19,10 @@ interface UpgradeModalProps {
   onBanish: (index: number) => void;
 }
 
+function uiAccent(color: string): string {
+  return `color-mix(in srgb, ${color} 68%, #26332f)`;
+}
+
 export function UpgradeModal({
   wave,
   waveBonus,
@@ -32,7 +36,7 @@ export function UpgradeModal({
   return (
     <div className="modal-backdrop fixed inset-0 z-30 flex items-center justify-center px-4 py-5">
       <div className="pixel-panel flex max-h-[92vh] w-full max-w-4xl flex-col items-center overflow-y-auto px-5 py-6 sm:px-7">
-        {/* Opaque Header Plaque */}
+        {/* Compact run summary and choice instructions */}
         <div className="mb-5 flex flex-col items-center text-center">
           <div className="font-num mb-1 text-[11px] font-semibold tracking-wider text-[#e8bc68] uppercase tabular-nums">
             Wave {wave} Cleared · +{waveBonus.toLocaleString()} pts
@@ -62,13 +66,14 @@ export function UpgradeModal({
           </div>
         </div>
 
-        {/* 3 Translucent Carved Tombstone Cards */}
+        {/* Three clear, keyboard-addressable upgrade choices */}
         <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-3">
           {choices.map((choice, idx) => {
             const isEvo = choice.kind === 'evolution';
             const isRelic = choice.kind === 'relic';
             const isMelee = choice.kind === 'melee';
             const isGilded = Boolean(choice.gilded);
+            const accent = uiAccent(choice.accent);
             const iconUrl = isEvo
               ? getEvolvedWeaponIconDataUrl(choice.id as WeaponId)
               : isRelic
@@ -88,7 +93,7 @@ export function UpgradeModal({
                     onClick={() => onBanish(idx)}
                     title="Banish this card for the rest of the run"
                     aria-label={`Banish ${choice.title}`}
-                    className="ink-well absolute top-3 right-3 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-[#cf5c51]/55 bg-[#211818]/85 text-[#f09288] transition-colors hover:border-[#e05d50] hover:bg-[#3a1f1e]"
+                    className="ui-icon-button absolute top-3 right-3 z-20 h-7 w-7 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -96,33 +101,19 @@ export function UpgradeModal({
                 <button
                   type="button"
                   onClick={() => onPick(idx)}
-                  style={{ '--card-accent': isEvo || isGilded ? '#f0c869' : choice.accent } as CSSProperties}
-                  className={`tombstone-card group flex min-h-[268px] w-full cursor-pointer flex-col items-center px-5 pt-6 pb-5 text-center ${
-                    isEvo ? 'tombstone-evo' : isGilded ? 'tombstone-gilded' : ''
+                  style={{ '--card-accent': isEvo || isGilded ? '#765617' : accent } as CSSProperties}
+                  aria-keyshortcuts={String(idx + 1)}
+                  className={`upgrade-choice-card group flex min-h-[252px] w-full cursor-pointer flex-col items-center px-5 pt-5 pb-4 text-center ${
+                    isEvo ? 'upgrade-choice-evo' : isGilded ? 'upgrade-choice-gilded' : ''
                   }`}
                 >
-                  {/* Subtle carved inner arch line */}
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 200 280"
-                    className="pointer-events-none absolute inset-0 h-full w-full opacity-28"
-                    preserveAspectRatio="none"
-                  >
-                    <path
-                      d="M16 266 L16 56 Q100 8 184 56 L184 266 Z"
-                      fill="none"
-                      stroke={isEvo || isGilded ? '#e0b25c' : '#9ca3a0'}
-                      strokeWidth="1.2"
-                    />
-                  </svg>
-
                   {/* Keybind stamp */}
                   <div
                     className="font-num relative z-10 mb-2.5 flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold"
                     style={{
-                      borderColor: isEvo || isGilded ? '#f0c869' : 'rgba(206, 212, 208, 0.35)',
-                      backgroundColor: isEvo || isGilded ? '#d8a54e' : 'rgba(14, 18, 22, 0.8)',
-                      color: isEvo || isGilded ? '#14120e' : '#f2efe4',
+                      borderColor: isEvo || isGilded ? '#9a742b' : accent,
+                      backgroundColor: isEvo || isGilded ? '#f2dfad' : 'rgba(255, 255, 255, 0.9)',
+                      color: '#26332f',
                     }}
                   >
                     {idx + 1}
@@ -142,7 +133,7 @@ export function UpgradeModal({
                   ) : isRelic ? (
                     <div
                       className="relative z-10 mb-1.5 flex items-center gap-1 text-[10px] font-bold tracking-widest uppercase"
-                      style={{ color: choice.accent }}
+                      style={{ color: accent }}
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       <span>Relic Trinket</span>
@@ -178,7 +169,7 @@ export function UpgradeModal({
                   {/* Opaque Engraved Title */}
                   <h3
                     className="font-pixel relative z-10 mb-1.5 text-lg leading-tight font-bold tracking-wide uppercase"
-                    style={{ color: isEvo || isGilded ? '#fae099' : '#f2efe4' }}
+                    style={{ color: isEvo || isGilded ? '#765617' : '#26332f' }}
                   >
                     {choice.title}
                   </h3>
@@ -190,7 +181,7 @@ export function UpgradeModal({
                   ) : choice.synergyHint ? (
                     <div
                       className="font-num relative z-10 mb-1.5 text-[10px] font-bold tracking-wide uppercase"
-                      style={{ color: isEvo ? '#e8bc68' : choice.accent }}
+                      style={{ color: isEvo ? '#765617' : accent }}
                     >
                       {choice.synergyHint}
                     </div>
@@ -203,7 +194,7 @@ export function UpgradeModal({
                   {/* Base Stat Line */}
                   <div
                     className="font-num relative z-10 mt-auto w-full border-t border-white/12 pt-2.5 text-[11px] font-bold tracking-wide uppercase"
-                    style={{ color: isEvo || isGilded ? '#f0c869' : choice.accent }}
+                    style={{ color: isEvo || isGilded ? '#765617' : accent }}
                   >
                     {choice.statDelta}
                   </div>

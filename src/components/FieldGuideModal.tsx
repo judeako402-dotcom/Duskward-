@@ -42,15 +42,13 @@ export function FieldGuideModal({
           </button>
         </div>
 
-        <div className="mb-4 flex gap-2">
+        <div className="mb-4 flex gap-2" role="tablist" aria-label="Field guide sections">
           <button
             type="button"
             onClick={() => setTab('codex')}
-            className={`font-pixel flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-4 py-1.5 text-sm font-bold tracking-wide uppercase transition-colors ${
-              tab === 'codex'
-                ? 'border-[#e0b25c]/70 bg-[#2c2518]/75 text-[#f0c869]'
-                : 'border-white/12 bg-black/25 text-[#a8a498] hover:text-[#f2efe4]'
-            }`}
+            role="tab"
+            aria-selected={tab === 'codex'}
+            className="ui-tab font-pixel min-w-0 flex-1 cursor-pointer whitespace-nowrap px-3 text-xs font-bold tracking-wide uppercase"
           >
             <BookOpen className="h-3.5 w-3.5" />
             Enemy Codex
@@ -58,18 +56,20 @@ export function FieldGuideModal({
           <button
             type="button"
             onClick={() => setTab('medals')}
-            className={`font-pixel flex cursor-pointer items-center gap-1.5 rounded-[4px] border px-4 py-1.5 text-sm font-bold tracking-wide uppercase transition-colors ${
-              tab === 'medals'
-                ? 'border-[#589e96]/70 bg-[#172a28]/75 text-[#86d6cc]'
-                : 'border-white/12 bg-black/25 text-[#a8a498] hover:text-[#f2efe4]'
-            }`}
+            role="tab"
+            aria-selected={tab === 'medals'}
+            className="ui-tab font-pixel min-w-0 flex-1 cursor-pointer whitespace-nowrap px-3 text-xs font-bold tracking-wide uppercase"
           >
             <Award className="h-3.5 w-3.5" />
             Medals
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto pr-1">
+        <div
+          className="modal-scroll flex-1 overflow-y-auto pr-1"
+          role="tabpanel"
+          aria-label={tab === 'codex' ? 'Enemy codex' : 'Medals'}
+        >
           {tab === 'codex' ? (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {CODEX_ORDER.map((kind) => {
@@ -82,7 +82,7 @@ export function FieldGuideModal({
                 return (
                   <div
                     key={kind}
-                    className="flex gap-3 rounded-[5px] border border-white/12 bg-black/25 p-3"
+                    className="ui-card flex gap-3 p-3"
                   >
                     <div className="ink-well flex h-14 w-14 shrink-0 items-center justify-center">
                       <img
@@ -94,14 +94,18 @@ export function FieldGuideModal({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
                         <span
-                          className="font-pixel truncate text-base font-bold tracking-wide uppercase"
-                          style={{ color: seen ? entry.accent : '#6d6b62' }}
+                          className="font-pixel min-w-0 break-words text-sm leading-tight font-bold tracking-wide uppercase sm:text-base"
+                          style={{
+                            color: seen
+                              ? `color-mix(in srgb, ${entry.accent} 68%, #26332f)`
+                              : '#6d6b62',
+                          }}
                         >
                           {seen ? entry.name : '???'}
                         </span>
-                        <span className="font-num text-[9px] font-medium text-[#8a8679] uppercase whitespace-nowrap">
+                        <span className="font-num w-fit rounded border border-[#26332f]/10 bg-white/70 px-1.5 py-0.5 text-[8px] font-medium text-[#59645f] uppercase whitespace-nowrap sm:text-[9px]">
                           {entry.role}
                         </span>
                       </div>
@@ -125,21 +129,25 @@ export function FieldGuideModal({
                 return (
                   <div
                     key={ach.id}
-                    className={`flex items-start gap-3 rounded-[5px] border p-3 ${
+                    className={`ui-card flex items-start gap-3 p-3 ${
                       unlocked
-                        ? 'border-white/20 bg-white/[0.06]'
-                        : 'border-white/8 bg-black/20 opacity-65'
+                        ? 'ui-card--selected'
+                        : 'opacity-65'
                     }`}
                   >
                     <Award
                       className="mt-0.5 h-5 w-5 shrink-0"
-                      style={{ color: unlocked ? ach.accent : '#5c5a53' }}
+                      style={{
+                        color: unlocked
+                          ? `color-mix(in srgb, ${ach.accent} 68%, #26332f)`
+                          : '#5c5a53',
+                      }}
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
                         <span
-                          className="font-pixel truncate text-base font-bold tracking-wide uppercase"
-                          style={{ color: unlocked ? '#ddd9cc' : '#8a8679' }}
+                          className="font-pixel min-w-0 break-words text-sm leading-tight font-bold tracking-wide uppercase sm:text-base"
+                          style={{ color: unlocked ? '#26332f' : '#6d6b62' }}
                         >
                           {ach.name}
                         </span>

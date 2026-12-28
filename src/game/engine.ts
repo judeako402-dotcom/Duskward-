@@ -15,7 +15,7 @@ import {
 } from './chunks';
 import { ACHIEVEMENT_MAP } from './codex';
 import { MAP_DEFS } from './maps';
-import { getArmoryScavengeBonuses, getWaveMutation, SURVIVOR_CLASS_MAP } from './meta';
+import { getWaveMutation, SURVIVOR_CLASS_MAP, SURVIVOR_SKIN_MAP } from './meta';
 import {
   ARENA_H,
   ARENA_W,
@@ -57,6 +57,7 @@ import type {
   RunSummaryWeapon,
   SquadStance,
   SurvivorClassId,
+  SurvivorSkinId,
   TouchSettings,
   UpgradeChoice,
   WeaponId,
@@ -895,10 +896,9 @@ export class DuskwardEngine {
   private maxWeaponCutsceneShown = false;
   private tempestShotCount = 0;
 
-  // Round 5: Classes, Ultimates, Exploration, Hazards & Kill Cam
+  // Round 5: Survivor traits, Exploration, Hazards & Kill Cam
   private classId: SurvivorClassId = 'vanguard';
-  private ultCharge = 0;
-  private bulletTimeTimer = 0;
+  private skinId: SurvivorSkinId = 'town_guard';
   private stashes: SecretStash[] = [];
   private barricades: Barricade[] = [];
   private graveHands: GraveHand[] = [];
@@ -1041,90 +1041,22 @@ export class DuskwardEngine {
     if (this.state === 'PLAYING') this.mineQueued = true;
   }
 
-  triggerUltimate(): void {
-    if (this.state !== 'PLAYING' || this.ultCharge < 1 || this.cutscene?.active) return;
-    this.ultCharge = 0;
-    const p = this.player;
-    const def = SURVIVOR_CLASS_MAP[this.classId];
-    gameAudio.playUltimate(this.classId);
-    this.spawnFloat(p.x, p.y - 30, `${def.ultName.toUpperCase()}!`, def.accent, 1.1);
-    this.addShake(this.classId === 'recon' ? 6.5 : 11);
-
-    if (this.classId === 'vanguard') {
-      const blastR = 235;
-      this.spawnRing(p.x, p.y, blastR, '#45c4b0', 0.48, 5);
-      this.spawnRing(p.x, p.y, blastR * 0.65, '#b8fff3', 0.36, 3);
-      this.spawnBurst(p.x, p.y, 28, '#45c4b0', 260, 0.45, 3.5);
-      this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
-      for (const e of [...this.enemies]) {
-        const dx = e.x - p.x;
-        const dy = e.y - p.y;
-        const d = Math.hypot(dx, dy) || 1;
-        if (d <= blastR) {
-          const push = isBossKind(e.kind) ? 140 : 420;
-          e.vx += (dx / d) * push;
-          e.vy += (dy / d) * push;
-          e.windupTimer = 0;
-          e.attackCooldown = Math.max(e.attackCooldown, 1.2);
-          this.damageEnemy(e, isBossKind(e.kind) ? 110 : 92, dx / d, dy / d, 240, true);
-        }
-      }
-    } else if (this.classId === 'recon') {
-      this.bulletTimeTimer = 5.0;
-      p.overdriveTimer = Math.max(p.overdriveTimer, 5.0);
-      this.spawnRing(p.x, p.y, 190, '#f5b841', 0.55, 3.5);
-      this.spawnBurst(p.x, p.y, 18, '#ffd166', 180, 0.4, 2.5);
-      const slot = this.getActiveSlot();
-      if (slot) {
-        const needed = Math.max(0, this.getMaxAmmoForSlot(slot) - slot.ammo);
-        const take = Math.min(needed, slot.reserveAmmo);
-        slot.ammo += take;
-        slot.reserveAmmo -= take;
-        slot.reloadTimer = 0;
-      }
-    } else {
-      // Pyro: Inferno Ring — huge blazing circle of fire pools
-      const ringR = 96;
-      this.spawnRing(p.x, p.y, ringR + 48, '#ff6448', 0.52, 4.5);
-      this.spawnBurst(p.x, p.y, 30, '#ff8a4c', 220, 0.45, 3.5);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const fx = p.x + Math.cos(a) * ringR;
-        const fy = p.y + Math.sin(a) * ringR;
-        this.firePools.push({ x: fx, y: fy, radius: 52, life: 5.5, maxLife: 5.5, tickTimer: 0.08 });
-        this.paintScorchDecal(fx, fy, 36);
-      }
-      for (const e of [...this.enemies]) {
-        const d = Math.hypot(e.x - p.x, e.y - p.y);
-        if (d <= ringR + 58) {
-          e.burnTimer = 4.2;
-          const dx = (e.x - p.x) / (d || 1);
-          const dy = (e.y - p.y) / (d || 1);
-          this.damageEnemy(e, 64, dx, dy, 180, true);
-        }
-      }
-    }
-    this.emitHud(true);
-  }
-
   private getMaxReserveForSlot(slot: WeaponSlotState): number {
     const base = WEAPON_AMMO_PACKS[slot.id].maxReserve;
     const rarityMult = WEAPON_RARITIES[slot.rarity ?? 'common'].reserveMult;
-    const armoryMult = getArmoryScavengeBonuses(this.meta).ammoMult;
-    return Math.round(base * rarityMult * armoryMult);
+    return Math.round(base * rarityMult);
   }
 
   private createWeaponSlot(id: WeaponId, tier = 1, rarity: WeaponRarity = 'common'): WeaponSlotState {
     const def = WEAPONS[id];
     const pack = WEAPON_AMMO_PACKS[id];
     const rDef = WEAPON_RARITIES[rarity];
-    const armoryMult = getArmoryScavengeBonuses(this.meta).ammoMult;
     return {
       id,
       tier,
       rarity,
       ammo: Math.round(def.magSize * rDef.magMult),
-      reserveAmmo: Math.round(pack.startReserve * rDef.reserveMult * armoryMult),
+      reserveAmmo: Math.round(pack.startReserve * rDef.reserveMult),
       reloadTimer: 0,
       reloadTotal: Math.max(0.24, def.reloadTime * rDef.reloadMult),
       evolved: false,
@@ -1718,9 +1650,10 @@ export class DuskwardEngine {
   private createInitialPlayer(): Player {
     this.meta = loadMetaProfile();
     this.classId = this.meta.selectedClass ?? 'vanguard';
+    this.skinId = this.meta.selectedSkin ?? 'town_guard';
     const classDef = SURVIVOR_CLASS_MAP[this.classId];
-    const maxHp = 100 + (this.meta.upgrades.vitality ?? 0) * 15 + classDef.hpBonus;
-    const maxMolotovs = 2 + (this.meta.upgrades.satchel ?? 0) + (this.classId === 'pyro' ? 1 : 0);
+    const maxHp = 100 + classDef.hpBonus;
+    const maxMolotovs = 2 + (this.classId === 'pyro' ? 1 : 0);
 
     const spawn = this.pickRandomWorldSpawn();
     this.mapId = spawn.biome;
@@ -1929,8 +1862,6 @@ export class DuskwardEngine {
     this.cutscene = null;
     this.maxWeaponCutsceneShown = false;
     this.lastBiome = this.mapId;
-    this.ultCharge = 0;
-    this.bulletTimeTimer = 0;
     this.killCamTimer = 0;
     this.killCamText = null;
     this.playerGrabTimer = 0;
@@ -2380,11 +2311,7 @@ export class DuskwardEngine {
       } else if (code === 'KeyX') {
         this.flareQueued = true;
       } else if (code === 'KeyE') {
-        if (!this.tryInteractNearestLandmark()) {
-          this.triggerUltimate();
-        }
-      } else if (code === 'KeyU') {
-        this.triggerUltimate();
+        this.tryInteractNearestLandmark();
       } else if (code === 'KeyC' || code === 'KeyZ') {
         this.turretQueued = true;
       } else if (code === 'KeyV' || code === 'KeyB') {
@@ -2495,22 +2422,20 @@ export class DuskwardEngine {
   private getDamageMultiplier(): number {
     const slot = this.getActiveSlot();
     const perkLv = this.perks.damage ?? 0;
-    const metaLv = this.meta.upgrades.firepower ?? 0;
-    const tierBonus = slot ? 1 + (slot.tier - 1) * 0.18 : 1;
+    const tierBonus = slot ? 1 + (slot.tier - 1) * 0.1 : 1;
     const rarityBonus = slot ? WEAPON_RARITIES[slot.rarity ?? 'common'].damageMult : 1;
     const evoBonus = slot?.evolved ? WEAPON_EVOLUTIONS[slot.id].damageMult : 1;
     const classMult = SURVIVOR_CLASS_MAP[this.classId].damageMult;
-    return (1 + perkLv * 0.22 + metaLv * 0.08) * tierBonus * rarityBonus * evoBonus * classMult;
+    return (1 + perkLv * 0.12) * tierBonus * rarityBonus * evoBonus * classMult;
   }
 
   private getFireRateMultiplier(): number {
     const slot = this.getActiveSlot();
     const perkLv = this.perks.firerate ?? 0;
-    const tierBonus = slot ? 1 + (slot.tier - 1) * 0.1 : 1;
+    const tierBonus = slot ? 1 + (slot.tier - 1) * 0.04 : 1;
     const evoBonus = slot?.evolved ? WEAPON_EVOLUTIONS[slot.id].fireRateMult : 1;
     const overdrive = this.player.overdriveTimer > 0 ? 1.55 : 1;
-    const bt = this.bulletTimeTimer > 0 ? 1.35 : 1;
-    return (1 + perkLv * 0.18) * tierBonus * evoBonus * overdrive * bt;
+    return (1 + perkLv * 0.1) * tierBonus * evoBonus * overdrive;
   }
 
   private getMaxAmmoForSlot(slot: WeaponSlotState): number {
@@ -2518,33 +2443,30 @@ export class DuskwardEngine {
     const perkLv = this.perks.mag ?? 0;
     const rarityBonus = WEAPON_RARITIES[slot.rarity ?? 'common'].magMult;
     const evoBonus = slot.evolved ? WEAPON_EVOLUTIONS[slot.id].magMult : 1;
-    return Math.round(base * (1 + perkLv * 0.3) * rarityBonus * evoBonus);
+    return Math.round(base * (1 + perkLv * 0.15) * rarityBonus * evoBonus);
   }
 
   private getReloadDurationForSlot(slot: WeaponSlotState): number {
     const base = WEAPONS[slot.id].reloadTime;
     const perkLv = this.perks.mag ?? 0;
-    const metaLv = this.meta.upgrades.hands ?? 0;
     const rarityBonus = WEAPON_RARITIES[slot.rarity ?? 'common'].reloadMult;
     const evoBonus = slot.evolved ? WEAPON_EVOLUTIONS[slot.id].reloadMult : 1;
     const overdrive = this.player.overdriveTimer > 0 ? 0.65 : 1;
     const classMult = SURVIVOR_CLASS_MAP[this.classId].reloadMult;
-    return Math.max(0.24, base * Math.pow(0.88, perkLv) * (1 - metaLv * 0.09) * rarityBonus * evoBonus * overdrive * classMult);
+    return Math.max(0.24, base * Math.pow(0.9, perkLv) * rarityBonus * evoBonus * overdrive * classMult);
   }
 
   private getMoveSpeed(): number {
     const perkLv = this.perks.speed ?? 0;
-    const metaLv = this.meta.upgrades.boots ?? 0;
     const overdrive = this.player.overdriveTimer > 0 ? 1.15 : 1;
     const classMult = SURVIVOR_CLASS_MAP[this.classId].speedMult;
     const grabMult = this.playerGrabTimer > 0 ? 0.38 : 1;
-    return 196 * (1 + perkLv * 0.1 + metaLv * 0.06) * overdrive * classMult * grabMult;
+    return 196 * (1 + perkLv * 0.1) * overdrive * classMult * grabMult;
   }
 
   private getDashCooldownDuration(): number {
     const perkLv = this.perks.dash ?? 0;
-    const metaLv = this.meta.upgrades.boots ?? 0;
-    return Math.max(0.48, 1.35 * Math.pow(0.78, perkLv) * (1 - metaLv * 0.06));
+    return Math.max(0.48, 1.35 * Math.pow(0.78, perkLv));
   }
 
   // ---- Interactive Props (Explosive Barrels & Breakable Crates) ----
@@ -2606,7 +2528,6 @@ export class DuskwardEngine {
       this.paintDecal(prop.x, prop.y, 12, 5, '#4d321e', 0.42);
       // Variable loot table + scavenge recovery valve so low-ammo players don't soft-lock
       const roll = Math.random();
-      const luck = this.meta.upgrades.luck ?? 0;
       const unarmed = !this.getActiveSlot();
       const lowAmmo = this.isAmmoCriticallyLow();
       if (unarmed && roll < 0.72) {
@@ -2614,7 +2535,7 @@ export class DuskwardEngine {
         this.spawnPickup(prop.x, prop.y, 'weapon_drop', wId);
         this.spawnFloat(prop.x, prop.y - 14, '+SIDEARM!', '#e0b25c', 0.85);
       } else if (lowAmmo && roll < 0.68) {
-        const jackpot = Math.random() < 0.24 + luck * 0.02;
+        const jackpot = Math.random() < 0.24;
         this.spawnPickup(prop.x, prop.y, 'ammo');
         if (jackpot) {
           this.spawnPickup(prop.x + 12, prop.y + 4, 'ammo');
@@ -2624,7 +2545,7 @@ export class DuskwardEngine {
           this.spawnFloat(prop.x, prop.y - 14, '+AMMO', '#d4d0c2', 0.78);
         }
       } else if (roll < 0.44) {
-        const jackpot = Math.random() < 0.16 + luck * 0.02;
+        const jackpot = Math.random() < 0.16;
         this.spawnPickup(prop.x, prop.y, 'ammo');
         if (jackpot) {
           this.spawnPickup(prop.x + 12, prop.y + 4, 'ammo');
@@ -2632,7 +2553,7 @@ export class DuskwardEngine {
           this.spawnFloat(prop.x, prop.y - 14, 'JACKPOT AMMO!', '#ffe066', 0.88);
         }
       } else if (roll < 0.52) {
-        const rar = rollWeaponRarity(this.wave, luck);
+        const rar = rollWeaponRarity(this.wave);
         this.spawnPickup(prop.x, prop.y, 'weapon_drop', pickScavengeWeaponId(this.wave), undefined, rar);
         if (rar === 'rare' || rar === 'epic') {
           gameAudio.playJackpotChime();
@@ -2642,7 +2563,7 @@ export class DuskwardEngine {
         this.spawnPickup(prop.x, prop.y, 'medkit');
       } else if (roll < 0.85) {
         this.spawnPickup(prop.x, prop.y, 'molotov');
-      } else if (roll < 0.94 + luck * 0.02) {
+      } else if (roll < 0.94) {
         this.spawnPickup(prop.x, prop.y, 'shard');
         this.spawnFloat(prop.x, prop.y - 12, '+SHARD', '#e0b25c', 0.75);
       } else {
@@ -3322,9 +3243,6 @@ export class DuskwardEngine {
       return;
     }
 
-    if (this.bulletTimeTimer > 0) {
-      this.bulletTimeTimer = Math.max(0, this.bulletTimeTimer - dt);
-    }
     if (this.playerGrabTimer > 0) {
       this.playerGrabTimer = Math.max(0, this.playerGrabTimer - dt);
     }
@@ -3384,11 +3302,10 @@ export class DuskwardEngine {
     }
     this.updateMapEvents(dt);
     this.updateWaveSpawner(dt);
-    const enemyDt = this.bulletTimeTimer > 0 ? dt * 0.28 : dt;
-    this.updateEnemies(enemyDt);
+    this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateMolotovsAndFire(dt);
-    this.updateAcidGlobsAndPools(enemyDt);
+    this.updateAcidGlobsAndPools(dt);
     this.updatePickups(dt);
     this.updateParticles(dt);
     this.updateGibs(dt);
@@ -3522,7 +3439,6 @@ export class DuskwardEngine {
   }
 
   private computeShardGain(base: number): number {
-    const luck = 1 + (this.meta.upgrades.luck ?? 0) * 0.18;
     const relicBonus = this.relics.includes('magnet_coil') ? 1.2 : 1;
     const mutBonus =
       this.activeMutation?.id === 'ironhide'
@@ -3530,7 +3446,7 @@ export class DuskwardEngine {
         : this.activeMutation?.id === 'crimson_rush'
           ? 1.25
           : 1;
-    return Math.max(1, Math.round(base * luck * relicBonus * mutBonus));
+    return Math.max(1, Math.round(base * relicBonus * mutBonus));
   }
 
   triggerShove(): void {
@@ -3544,8 +3460,7 @@ export class DuskwardEngine {
     const p = this.player;
     const unarmed = !this.getActiveSlot();
     const mDef = MELEE_WEAPONS[this.meleeId];
-    const armoryBonus = getArmoryScavengeBonuses(this.meta);
-    this.shoveCooldown = (unarmed ? 0.52 : mDef.cooldown) * armoryBonus.pushCooldownMult;
+    this.shoveCooldown = unarmed ? 0.52 : mDef.cooldown;
     this.shoveSlashTimer = unarmed ? 0.16 : this.meleeId === 'chainsaw' ? 0.28 : 0.22;
     this.shoveSlashAngle = p.angle;
     p.recoil = Math.max(p.recoil, unarmed ? 3.0 : this.meleeId === 'fire_axe' ? 5.2 : this.meleeId === 'chainsaw' ? 4.4 : 3.8);
@@ -3607,7 +3522,7 @@ export class DuskwardEngine {
       if (!unarmed && this.meleeId === 'chainsaw') {
         this.spawnBurst(e.x, e.y, 7, '#ffd166', 180, 0.22, 2);
       }
-      this.damageEnemy(e, baseDmg, nx, ny, (unarmed ? 295 : mDef.knockback) * armoryBonus.pushKnockbackMult, !unarmed);
+      this.damageEnemy(e, baseDmg, nx, ny, unarmed ? 295 : mDef.knockback, !unarmed);
       // Small tactile dust puff at impact point on bare-handed push
       if (unarmed) {
         this.spawnBurst(e.x - nx * 6, e.y - ny * 6, 4, '#fff2cc', 110, 0.18, 2.2);
@@ -5447,16 +5362,6 @@ export class DuskwardEngine {
     }
 
     // Charge survivor class Ultimate from kills
-    if (this.ultCharge < 1) {
-      const chargeAmt = isBossKind(e.kind) ? 0.45 : isBig ? 0.14 : isSpecial ? 0.1 : 0.072;
-      const wasReady = this.ultCharge >= 1;
-      this.ultCharge = Math.min(1, this.ultCharge + chargeAmt);
-      if (!wasReady && this.ultCharge >= 1) {
-        this.spawnFloat(this.player.x, this.player.y - 30, 'ULT READY!', SURVIVOR_CLASS_MAP[this.classId].accent, 0.95);
-        this.spawnRing(this.player.x, this.player.y, 44, SURVIVOR_CLASS_MAP[this.classId].accent, 0.32, 2.5);
-      }
-    }
-
     // Deeper gore decals, wall/cover splatters & chunky flying pixel gibs pushed along impact direction
     const splatColor =
       e.kind === 'spitter' || e.kind === 'boss_juggernaut'
@@ -5492,14 +5397,13 @@ export class DuskwardEngine {
     }
 
     const dropRoll = Math.random();
-    const luck = this.meta.upgrades.luck ?? 0;
     const mutTier = e.mutationTier ?? 0;
     if (isBossKind(e.kind)) {
       // Multi-stage anticipation reveal for Boss Cache!
       const cx = e.x;
       const cy = e.y;
       this.spawnRevealCache(cx, cy, '#ffd166', 'BOSS CACHE', 0.85, true, () => {
-        const bonusRar = rollWeaponRarity(this.wave, luck, 2);
+        const bonusRar = rollWeaponRarity(this.wave, 2);
         this.spawnPickup(cx - 22, cy - 6, 'weapon_drop', pickScavengeWeaponId(this.wave + 1), undefined, bonusRar);
         this.spawnPickup(cx + 22, cy - 6, 'relic');
         this.spawnPickup(cx - 12, cy + 16, 'medkit');
@@ -5518,7 +5422,7 @@ export class DuskwardEngine {
         });
       });
     } else if (e.isElite) {
-      const rar = rollWeaponRarity(this.wave, luck, 1);
+      const rar = rollWeaponRarity(this.wave, 1);
       this.runShards += this.computeShardGain(5);
       this.spawnPickup(e.x - 10, e.y, 'shard');
       this.spawnPickup(e.x + 10, e.y, Math.random() < 0.55 ? 'overdrive' : 'medkit');
@@ -5533,7 +5437,7 @@ export class DuskwardEngine {
       // High-threat mutated zombies pay out richer bundles & higher-rarity drops
       this.runShards += this.computeShardGain(mutTier >= 3 ? 4 : 2);
       if (Math.random() < 0.22) {
-        const rar = rollWeaponRarity(this.wave, luck, mutTier >= 3 ? 2 : 1);
+        const rar = rollWeaponRarity(this.wave, mutTier >= 3 ? 2 : 1);
         this.spawnPickup(e.x, e.y, 'weapon_drop', pickScavengeWeaponId(this.wave), undefined, rar);
         this.spawnFloat(e.x, e.y - 18, `${WEAPON_RARITIES[rar].label.toUpperCase()} DROP!`, WEAPON_RARITIES[rar].color, 0.85);
       } else {
@@ -5555,7 +5459,7 @@ export class DuskwardEngine {
       this.spawnPickup(e.x, e.y, 'shard');
     } else if (e.kind === 'brute' && dropRoll < 0.5) {
       this.spawnPickup(e.x, e.y, Math.random() < 0.4 ? 'medkit' : Math.random() < 0.6 ? 'molotov' : 'overdrive');
-    } else if (dropRoll < 0.18 + luck * 0.015 + (this.isAmmoCriticallyLow() ? 0.12 : 0)) {
+    } else if (dropRoll < 0.18 + (this.isAmmoCriticallyLow() ? 0.12 : 0)) {
       const lowHp = this.player.hp < this.player.maxHp * 0.65;
       const lowAmmo = this.isAmmoCriticallyLow();
       const kind: PickupKind =
@@ -5721,7 +5625,7 @@ export class DuskwardEngine {
   ): void {
     const rolledRarity =
       kind === 'weapon_drop'
-        ? rarity ?? rollWeaponRarity(this.wave, this.meta.upgrades.luck ?? 0)
+        ? rarity ?? rollWeaponRarity(this.wave)
         : undefined;
     this.pickups.push({
       x,
@@ -5745,12 +5649,11 @@ export class DuskwardEngine {
     const cy = lc.y + lc.h / 2;
     const dropX = cx + (Math.random() - 0.5) * 14;
     const dropY = cy + 20;
-    const luck = this.meta.upgrades.luck ?? 0;
     const roll = Math.random();
     const isHeavyLocker = lc.kind === 'locker' && roll < 0.24;
 
     if (isHeavyLocker) {
-      const rar = rollWeaponRarity(this.wave, luck, 1);
+      const rar = rollWeaponRarity(this.wave, 1);
       const isRarePlus = rar === 'rare' || rar === 'epic';
       this.spawnRevealCache(
         cx,
@@ -5789,7 +5692,7 @@ export class DuskwardEngine {
       }
     } else if (roll < 0.18) {
       const wId = pickScavengeWeaponId(this.wave);
-      const rar = rollWeaponRarity(this.wave, luck, 0);
+      const rar = rollWeaponRarity(this.wave);
       this.spawnPickup(dropX, dropY, 'weapon_drop', wId, undefined, rar);
       this.spawnFloat(cx, cy - 10, `${WEAPON_RARITIES[rar].label.toUpperCase()} DROP!`, WEAPON_RARITIES[rar].color, 0.85);
     } else if (roll < 0.68) {
@@ -6269,7 +6172,7 @@ export class DuskwardEngine {
           let addedAny = 0;
           for (const hs of held) {
             const pack = WEAPON_AMMO_PACKS[hs.id];
-            const bonus = pk.amount ?? Math.round(pack.boxReserve * getArmoryScavengeBonuses(this.meta).ammoMult);
+            const bonus = pk.amount ?? pack.boxReserve;
             const before = hs.reserveAmmo;
             hs.reserveAmmo = Math.min(this.getMaxReserveForSlot(hs), hs.reserveAmmo + bonus);
             addedAny += hs.reserveAmmo - before;
@@ -6296,7 +6199,7 @@ export class DuskwardEngine {
             const before = hs.reserveAmmo;
             hs.reserveAmmo = Math.min(
               this.getMaxReserveForSlot(hs),
-              hs.reserveAmmo + Math.round(pack.boxReserve * getArmoryScavengeBonuses(this.meta).ammoMult)
+              hs.reserveAmmo + pack.boxReserve
             );
             gameAudio.playPickup('overdrive');
             this.spawnFloat(
@@ -7702,7 +7605,13 @@ export class DuskwardEngine {
       ctx.beginPath();
       ctx.ellipse(0, 11, 11, 5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.drawImage(this.bank.survivor.frames[0], -14, -26, 28, 39);
+      ctx.drawImage(
+        this.bank.survivorByClass[SURVIVOR_SKIN_MAP[this.skinId].paletteClass].frames[0],
+        -14,
+        -26,
+        28,
+        39
+      );
       ctx.drawImage(this.bank.weapons.pistol.canvas, 4, -4, 17, 9);
       ctx.restore();
     } else {
@@ -8319,7 +8228,8 @@ export class DuskwardEngine {
     const flip = Math.cos(p.angle) < 0;
     const speedMag = Math.hypot(p.vx, p.vy);
     const moving = speedMag > 16;
-    const survPair = this.bank.survivorByClass[this.classId];
+    const skin = SURVIVOR_SKIN_MAP[this.skinId];
+    const survPair = this.bank.survivorByClass[skin.paletteClass];
     const frame = moving ? Math.floor(p.walkPhase) % survPair.frames.length : 1;
     const sprite = p.hitFlash > 0 ? survPair.flashFrames[frame] : survPair.frames[frame];
 
@@ -8339,8 +8249,9 @@ export class DuskwardEngine {
     ctx.fill();
 
     // Fluttering class-tinted scarf tail trailing behind survivor's motion
-    const scarfMain = this.classId === 'recon' ? '#f5b841' : this.classId === 'pyro' ? '#ff6448' : '#45c4b0';
-    const scarfDark = this.classId === 'recon' ? '#b87a1a' : this.classId === 'pyro' ? '#b52f20' : '#2a8f82';
+    const scarfMain = skin.accent;
+    const scarfDark =
+      skin.paletteClass === 'recon' ? '#b87a1a' : skin.paletteClass === 'pyro' ? '#b52f20' : '#2a8f82';
     const scarfDirX = moving ? -p.vx / Math.max(40, speedMag) : flip ? 1 : -1;
     const scarfDirY = moving ? -p.vy / Math.max(40, speedMag) : 0.15;
     const flutter = Math.sin(this.worldTime * (moving ? 14 : 4.5)) * (moving ? 3.5 : 1.5);
@@ -8359,8 +8270,8 @@ export class DuskwardEngine {
       2
     );
 
-    if (p.overdriveTimer > 0 || this.bulletTimeTimer > 0) {
-      ctx.strokeStyle = this.bulletTimeTimer > 0 ? 'rgba(245, 184, 65, 0.85)' : 'rgba(255, 209, 102, 0.78)';
+    if (p.overdriveTimer > 0) {
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.78)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(0, 2, 15 + Math.sin(this.worldTime * 12) * 2, 0, Math.PI * 2);
@@ -9110,7 +9021,6 @@ export class DuskwardEngine {
     const sx = st.x;
     const sy = st.y;
     const found = this.openedStashIds.size;
-    const luck = this.meta.upgrades.luck ?? 0;
     this.spawnRevealCache(sx, sy, '#ffd166', 'SECRET STASH', 0.72, true, () => {
       const bonusShards = this.computeShardGain(16);
       this.runShards += bonusShards;
@@ -9120,7 +9030,7 @@ export class DuskwardEngine {
       this.mineStock = Math.min(this.maxMines, this.mineStock + 1);
       this.player.overdriveTimer = Math.max(this.player.overdriveTimer, 4.5);
       this.addScore(420);
-      const rar = rollWeaponRarity(this.wave, luck, 1);
+      const rar = rollWeaponRarity(this.wave, 1);
       this.spawnPickup(sx - 18, sy + 12, 'weapon_drop', pickScavengeWeaponId(this.wave + 1), undefined, rar);
       this.spawnPickup(sx + 18, sy + 12, 'ammo');
       gameAudio.playStashOpen();
@@ -9249,10 +9159,9 @@ export class DuskwardEngine {
           const hx = h.x;
           const hy = h.y;
           const label = h.label;
-          const luck = this.meta.upgrades.luck ?? 0;
           gameAudio.playHoldoutComplete();
           this.spawnRevealCache(hx, hy, '#ffd166', 'VAULT CACHE', 0.8, true, () => {
-            const rar = rollWeaponRarity(this.wave, luck, 2);
+            const rar = rollWeaponRarity(this.wave, 2);
             this.spawnPickup(hx - 20, hy, 'medkit');
             this.spawnPickup(hx + 20, hy, 'overdrive');
             this.spawnPickup(hx, hy - 18, 'weapon_drop', pickScavengeWeaponId(this.wave + 1), undefined, rar);
@@ -9962,7 +9871,7 @@ export class DuskwardEngine {
       `${Math.round(this.waveThreat * 40)}|${this.waveMutationTier}|${this.combo}|` +
       `${Math.round(this.comboTimer * 6)}|${bossHpRatio !== null ? Math.round(bossHpRatio * 50) : -1}|` +
       `${gameAudio.isMuted() ? 1 : 0}|${this.activeToast?.id ?? 0}|${this.mapEventLabel ?? ''}|${bmLeft}|` +
-      `${this.cutscene?.title ?? ''}|${Math.round(this.ultCharge * 20)}|${stashesFound}|${this.killCamText ?? ''}|` +
+      `${this.cutscene?.title ?? ''}|${stashesFound}|${this.killCamText ?? ''}|` +
       `${this.weatherKind}|${this.inShelter ? 1 : 0}|${this.player.slots[0]?.id ?? ''}|${this.player.slots[1]?.id ?? ''}|` +
       `${Math.round(this.shoveCooldown * 10)}|${this.meleeId}|${this.relics.length}|${this.companions.length}|${this.survivorsRescued}|` +
       `${this.flareStock}|${this.squadStance}|${this.rerollsLeft}|${this.banishesLeft}|${this.worldMapOpen ? 1 : 0}|` +
@@ -10069,8 +9978,6 @@ export class DuskwardEngine {
           }
         : null,
       classId: this.classId,
-      ultCharge: this.ultCharge,
-      ultReady: this.ultCharge >= 1,
       stashesFound,
       totalStashes: Math.max(4, stashesFound + this.stashes.filter((s) => !s.opened).length),
       killCamText: this.killCamText,

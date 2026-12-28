@@ -94,14 +94,6 @@ export interface RelicDef {
 
 export type PickupKind = 'medkit' | 'overdrive' | 'relic' | 'molotov' | 'shard' | 'ammo' | 'weapon_drop';
 
-export type MetaUpgradeId =
-  | 'vitality'
-  | 'firepower'
-  | 'hands'
-  | 'boots'
-  | 'satchel'
-  | 'luck';
-
 export type MutationId =
   | 'crimson_rush'
   | 'volatile_blood'
@@ -117,13 +109,13 @@ export interface MutationDef {
 }
 
 export type SurvivorClassId = 'vanguard' | 'recon' | 'pyro';
+export type SurvivorSkinId = 'town_guard' | 'forest_ranger' | 'firewatch';
 
 export interface MetaProfile {
   shards: number;
-  upgrades: Record<MetaUpgradeId, number>;
-  unlockedWeapons: WeaponId[];
-  selectedStarter: WeaponId;
-  selectedClass?: SurvivorClassId;
+  unlockedSkins: SurvivorSkinId[];
+  selectedSkin: SurvivorSkinId;
+  selectedClass: SurvivorClassId;
   totalKills: number;
   bestWave: number;
 }
@@ -338,8 +330,6 @@ export interface HudSnapshot {
     iconUrl?: string;
   } | null;
   classId: SurvivorClassId;
-  ultCharge: number;
-  ultReady: boolean;
   stashesFound: number;
   totalStashes: number;
   killCamText: string | null;

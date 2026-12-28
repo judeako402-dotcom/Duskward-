@@ -1,5 +1,5 @@
 import { loadAudioSettings, saveAudioSettings, saveMuted } from './storage';
-import type { AudioSettings, EnemyKind, MapId, MeleeWeaponId, SurvivorClassId, WeaponId } from './types';
+import type { AudioSettings, EnemyKind, MapId, MeleeWeaponId, WeaponId } from './types';
 
 class GameAudio {
   private ctx: AudioContext | null = null;
@@ -621,23 +621,6 @@ class GameAudio {
     this.tone('triangle', 659, 784, 0.12, 0.26, 0.08);
     this.tone('triangle', 784, 1046, 0.18, 0.28, 0.16);
     this.tone('sine', 1318, 1568, 0.22, 0.18, 0.22);
-  }
-
-  playUltimate(classId: SurvivorClassId): void {
-    if (!this.ready()) return;
-    if (classId === 'vanguard') {
-      this.burstNoise(0.38, 640, 'lowpass', 0.58);
-      this.tone('sawtooth', 160, 42, 0.42, 0.36);
-      this.tone('triangle', 480, 960, 0.2, 0.22, 0.04);
-    } else if (classId === 'recon') {
-      this.tone('sine', 880, 220, 0.55, 0.26);
-      this.tone('triangle', 440, 146, 0.5, 0.18, 0.05);
-      this.burstNoise(0.24, 2400, 'highpass', 0.14);
-    } else {
-      this.burstNoise(0.45, 920, 'bandpass', 0.52, 0.7);
-      this.tone('sawtooth', 220, 74, 0.38, 0.3);
-      this.tone('triangle', 620, 310, 0.25, 0.2, 0.06);
-    }
   }
 
   playKillCamBoom(): void {

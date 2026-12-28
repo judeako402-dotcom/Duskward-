@@ -10,15 +10,14 @@ import { GameHud } from './components/GameHud';
 import { GameOverModal } from './components/GameOverModal';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { PauseModal } from './components/PauseModal';
+import { SurvivorSelectModal } from './components/SurvivorSelectModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 import { UpgradeModal } from './components/UpgradeModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import { gameAudio } from './game/audio';
 import { DuskwardEngine } from './game/engine';
-import { SURVIVOR_CLASS_MAP } from './game/meta';
 import {
-  buyMetaUpgrade,
   clearLeaderboard,
   getBestScore,
   loadAchievements,
@@ -32,18 +31,17 @@ import {
   saveLeaderboardEntry,
   saveTouchSettings,
   selectSurvivorClass,
-  unlockOrSelectStarter,
+  unlockOrSelectSkin,
 } from './game/storage';
 import type {
   AudioSettings,
   HudSnapshot,
   LeaderboardEntry,
   MetaProfile,
-  MetaUpgradeId,
   PerkId,
   SurvivorClassId,
+  SurvivorSkinId,
   TouchSettings,
-  WeaponId,
 } from './game/types';
 import { PERKS } from './game/weapons';
 
@@ -101,8 +99,6 @@ const INITIAL_HUD: HudSnapshot = {
   bloodMoonTimeLeft: 0,
   cutscene: null,
   classId: 'vanguard',
-  ultCharge: 0,
-  ultReady: false,
   stashesFound: 0,
   totalStashes: 4,
   killCamText: null,
@@ -135,10 +131,12 @@ const INITIAL_HUD: HudSnapshot = {
 
 function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia?.('(pointer: coarse)').matches ||
-    navigator.maxTouchPoints > 0
-  );
+  const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  const noHover = window.matchMedia?.('(hover: none)').matches ?? false;
+  const compactScreen = window.matchMedia?.('(max-width: 900px)').matches ?? false;
+  const touchCapable = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+
+  return coarsePointer || (touchCapable && (noHover || compactScreen));
 }
 
 export default function App() {
@@ -158,16 +156,22 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>(() => loadLeaderboard());
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showArmory, setShowArmory] = useState(false);
+  const [showSurvivors, setShowSurvivors] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   const [savedRunId, setSavedRunId] = useState<string | null>(null);
   const [lastCallsign, setLastCallsign] = useState<string>(() => loadLastCallsign());
 
   useEffect(() => {
-    const mq = window.matchMedia?.('(pointer: coarse)');
-    if (!mq) return;
     const update = () => setIsTouchDevice(detectTouchDevice());
-    mq.addEventListener?.('change', update);
-    return () => mq.removeEventListener?.('change', update);
+    const pointerQuery = window.matchMedia?.('(pointer: coarse)');
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    pointerQuery?.addEventListener?.('change', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      pointerQuery?.removeEventListener?.('change', update);
+    };
   }, []);
 
   useEffect(() => {
@@ -203,6 +207,7 @@ export default function App() {
   const handleTitle = useCallback(() => {
     setShowLeaderboard(false);
     setShowArmory(false);
+    setShowSurvivors(false);
     setSavedRunId(null);
     setMeta(loadMetaProfile());
     engineRef.current?.returnToTitle();
@@ -246,6 +251,7 @@ export default function App() {
 
   const handleOpenArmory = useCallback(() => {
     setShowLeaderboard(false);
+    setShowSurvivors(false);
     setShowGuide(false);
     setMeta(loadMetaProfile());
     setShowArmory(true);
@@ -254,19 +260,20 @@ export default function App() {
   const handleOpenGuide = useCallback(() => {
     setShowLeaderboard(false);
     setShowArmory(false);
+    setShowSurvivors(false);
     setShowGuide(true);
   }, []);
 
-  const handleBuyUpgrade = useCallback((id: MetaUpgradeId) => {
-    const next = buyMetaUpgrade(id);
-    setMeta(next);
-    engineRef.current?.refreshMeta();
+  const handleOpenSurvivors = useCallback(() => {
+    setShowLeaderboard(false);
+    setShowArmory(false);
+    setShowGuide(false);
+    setShowSurvivors(true);
   }, []);
 
-  const handleSelectOrUnlockWeapon = useCallback((id: WeaponId) => {
-    const next = unlockOrSelectStarter(id);
+  const handleUnlockOrSelectSkin = useCallback((id: SurvivorSkinId) => {
+    const next = unlockOrSelectSkin(id);
     setMeta(next);
-    engineRef.current?.refreshMeta();
   }, []);
 
   const handleSelectClass = useCallback((id: SurvivorClassId) => {
@@ -311,6 +318,7 @@ export default function App() {
 
   const handleOpenLeaderboard = useCallback(() => {
     setShowArmory(false);
+    setShowSurvivors(false);
     setShowGuide(false);
     setLeaderboard(loadLeaderboard());
     setShowLeaderboard(true);
@@ -344,10 +352,6 @@ export default function App() {
     engineRef.current?.triggerReload();
   }, []);
 
-  const handleTouchUlt = useCallback(() => {
-    engineRef.current?.triggerUltimate();
-  }, []);
-
   const handleTouchShove = useCallback(() => {
     engineRef.current?.triggerShove();
   }, []);
@@ -368,12 +372,14 @@ export default function App() {
     engineRef.current?.banishUpgrade(index);
   }, []);
 
-  const overlayOpen = showLeaderboard || showArmory || showGuide;
+  const overlayOpen = showLeaderboard || showArmory || showSurvivors || showGuide;
+  const touchInputEnabled =
+    touchSettings.mode === 'on' || (touchSettings.mode === 'auto' && isTouchDevice);
   const showTouchControls =
     hud.state === 'PLAYING' &&
     !overlayOpen &&
     !hud.cutscene &&
-    (touchSettings.mode === 'on' || (touchSettings.mode === 'auto' && isTouchDevice));
+    touchInputEnabled;
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#11141e]">
@@ -386,8 +392,11 @@ export default function App() {
           bestScore={hud.bestScore}
           shards={meta.shards}
           muted={hud.muted}
+          selectedClass={meta.selectedClass}
+          touchInputEnabled={touchInputEnabled}
           onStart={handleStart}
           onOpenArmory={handleOpenArmory}
+          onOpenSurvivors={handleOpenSurvivors}
           onOpenGuide={handleOpenGuide}
           onOpenLeaderboard={handleOpenLeaderboard}
           onToggleMute={handleToggleMute}
@@ -413,9 +422,6 @@ export default function App() {
           shoveReady={hud.shoveReady}
           reloading={hud.reloading}
           canSwap={hud.slots[0] !== null && hud.slots[1] !== null}
-          ultCharge={hud.ultCharge}
-          ultReady={hud.ultReady}
-          ultAccent={SURVIVOR_CLASS_MAP[hud.classId].accent}
           size={touchSettings.size}
           opacity={touchSettings.opacity}
           onMove={handleTouchMove}
@@ -427,7 +433,6 @@ export default function App() {
           onMine={handleTouchMine}
           onReload={handleTouchReload}
           onSwap={handleToggleSwap}
-          onUlt={handleTouchUlt}
         />
       ) : null}
 
@@ -484,10 +489,16 @@ export default function App() {
       {showArmory ? (
         <ArmoryModal
           profile={meta}
-          onBuyUpgrade={handleBuyUpgrade}
-          onSelectOrUnlockWeapon={handleSelectOrUnlockWeapon}
-          onSelectClass={handleSelectClass}
+          onUnlockOrSelectSkin={handleUnlockOrSelectSkin}
           onClose={() => setShowArmory(false)}
+        />
+      ) : null}
+
+      {showSurvivors ? (
+        <SurvivorSelectModal
+          selectedClass={meta.selectedClass}
+          onSelectClass={handleSelectClass}
+          onClose={() => setShowSurvivors(false)}
         />
       ) : null}
 

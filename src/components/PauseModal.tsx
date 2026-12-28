@@ -1,4 +1,4 @@
-import { Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { House, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { TouchMode, TouchSettings } from '../game/types';
 
 interface PauseModalProps {
@@ -50,18 +50,18 @@ export function PauseModal({
           <h2 className="font-pixel ui-title text-2xl font-bold tracking-wider uppercase sm:text-[1.7rem]">
             Paused
           </h2>
-          <div className="ink-well grid grid-cols-3 divide-x divide-white/10 py-2">
-            <div>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="ui-stat-card text-center">
               <div className="font-num text-[9px] font-semibold tracking-wider text-[#9e998b] uppercase">Wave</div>
               <div className="font-num text-sm font-bold text-[#f2efe4] tabular-nums">{wave}</div>
             </div>
-            <div>
+            <div className="ui-stat-card text-center">
               <div className="font-num text-[9px] font-semibold tracking-wider text-[#9e998b] uppercase">Score</div>
               <div className="font-num text-sm font-bold text-[#e8bc68] tabular-nums">
                 {score.toLocaleString()}
               </div>
             </div>
-            <div>
+            <div className="ui-stat-card text-center">
               <div className="font-num text-[9px] font-semibold tracking-wider text-[#9e998b] uppercase">Kills</div>
               <div className="font-num text-sm font-bold text-[#f2efe4] tabular-nums">{kills}</div>
             </div>
@@ -99,7 +99,7 @@ export function PauseModal({
         </div>
 
         {/* 3. Audio & Touch Settings (Compact Aligned Grid) */}
-        <div className="flex flex-col gap-2.5 border-t border-white/12 pt-3 text-left">
+        <div className="ui-card flex flex-col gap-2.5 p-3 text-left">
           <div className="flex items-center justify-between gap-2">
             <span className="font-num text-[10px] font-semibold tracking-wider text-[#b2ada0] uppercase">
               Audio &amp; Touch
@@ -133,7 +133,7 @@ export function PauseModal({
                 step={1}
                 value={Math.round(sfxVolume * 100)}
                 onChange={(e) => onSfxVolumeChange(Number(e.target.value) / 100)}
-                className="h-1.5 w-full cursor-pointer accent-[#e0b25c]"
+                className="ui-range ui-range--amber"
               />
             </label>
 
@@ -151,7 +151,7 @@ export function PauseModal({
                 step={1}
                 value={Math.round(ambienceVolume * 100)}
                 onChange={(e) => onAmbienceVolumeChange(Number(e.target.value) / 100)}
-                className="h-1.5 w-full cursor-pointer accent-[#589e96]"
+                className="ui-range ui-range--teal"
               />
             </label>
 
@@ -204,7 +204,7 @@ export function PauseModal({
                 step={5}
                 value={Math.round(touchSettings.size * 100)}
                 onChange={(e) => onTouchSettingsChange({ size: Number(e.target.value) / 100 })}
-                className="h-1.5 w-full cursor-pointer accent-[#e0b25c]"
+                className="ui-range ui-range--amber"
               />
             </label>
 
@@ -222,7 +222,7 @@ export function PauseModal({
                 step={5}
                 value={Math.round(touchSettings.opacity * 100)}
                 onChange={(e) => onTouchSettingsChange({ opacity: Number(e.target.value) / 100 })}
-                className="h-1.5 w-full cursor-pointer accent-[#589e96]"
+                className="ui-range ui-range--teal"
               />
             </label>
           </div>
@@ -231,8 +231,9 @@ export function PauseModal({
         <button
           type="button"
           onClick={onTitle}
-          className="cursor-pointer self-center pt-0.5 text-xs font-medium text-[#b2ada0] transition-colors hover:text-[#f2efe4]"
+          className="pixel-btn-secondary font-pixel w-full cursor-pointer py-2 text-xs font-bold tracking-wide uppercase"
         >
+          <House className="h-3.5 w-3.5" aria-hidden="true" />
           Return to Title
         </button>
       </div>

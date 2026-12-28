@@ -1,4 +1,4 @@
-import { Car, Compass, Radio, Skull, Users, X } from 'lucide-react';
+import { Car, Compass, Gem, Radio, Skull, Users, X } from 'lucide-react';
 import { CHUNK_H, CHUNK_W } from '../game/chunks';
 import type { MapId, WorldMapSnapshot } from '../game/types';
 
@@ -42,13 +42,16 @@ export function WorldMapModal({ map, onClose }: WorldMapModalProps) {
     <div className="modal-backdrop fixed inset-0 z-30 flex items-center justify-center px-4 py-6">
       <div className="pixel-panel flex max-h-[90vh] w-full max-w-3xl flex-col gap-3 p-4 sm:p-6">
         <div className="flex items-center justify-between gap-2 border-b border-white/12 pb-2.5">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Compass className="h-4 w-4 text-[#e0b25c]" />
-            <h2 className="font-pixel ui-title text-lg font-bold tracking-wide uppercase sm:text-xl">
+            <h2 className="font-pixel ui-title shrink-0 text-lg font-bold tracking-wide uppercase sm:text-xl">
               Sector Map
             </h2>
-            <span className="font-num text-[10px] text-[#b2ada0]">
+            <span className="font-num hidden text-[10px] text-[#59645f] sm:inline">
               · {chunks.length} sectors explored · Tab / Esc
+            </span>
+            <span className="font-num truncate text-[10px] text-[#59645f] sm:hidden">
+              · {chunks.length} explored
             </span>
           </div>
           <button
@@ -183,10 +186,18 @@ export function WorldMapModal({ map, onClose }: WorldMapModalProps) {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3 font-num">
-            <span className="text-[#e0b25c]">◆ Stash</span>
-            <span className="text-[#f0cc75]">● Radio</span>
-            <span className="text-[#7ce8da]">● SOS</span>
-            <span className="text-[#e06a5e]">● Boss</span>
+            <span className="inline-flex items-center gap-1 text-[#765617]">
+              <Gem className="h-3 w-3" aria-hidden="true" /> Stash
+            </span>
+            <span className="inline-flex items-center gap-1 text-[#765617]">
+              <Radio className="h-3 w-3" aria-hidden="true" /> Radio
+            </span>
+            <span className="inline-flex items-center gap-1 text-[#23685e]">
+              <Users className="h-3 w-3" aria-hidden="true" /> SOS
+            </span>
+            <span className="inline-flex items-center gap-1 text-[#a13d34]">
+              <Skull className="h-3 w-3" aria-hidden="true" /> Boss
+            </span>
           </div>
         </div>
       </div>

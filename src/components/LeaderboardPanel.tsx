@@ -61,14 +61,14 @@ export function LeaderboardPanel({
               </p>
             </div>
           ) : (
-            <table className="w-full border-collapse text-left text-sm">
+            <table className="w-full table-fixed border-collapse text-left text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-white/12 text-xs font-medium text-[#b2ada0]">
-                  <th className="py-2 pr-3 font-medium">Rank</th>
-                  <th className="py-2 pr-3 font-medium">Survivor</th>
-                  <th className="py-2 pr-3 text-right font-medium">Score</th>
-                  <th className="py-2 pr-3 text-right font-medium">Wave</th>
-                  <th className="py-2 pr-3 text-right font-medium">KO</th>
+                <tr className="ui-table-row text-[10px] font-medium text-[#59645f] sm:text-xs">
+                  <th className="w-10 py-2 pr-2 font-medium">Rank</th>
+                  <th className="py-2 pr-2 font-medium">Survivor</th>
+                  <th className="w-[72px] py-2 pr-2 text-right font-medium">Score</th>
+                  <th className="w-12 py-2 pr-2 text-right font-medium">Wave</th>
+                  <th className="w-10 py-2 pr-1 text-right font-medium">KO</th>
                   <th className="hidden py-2 text-right font-medium sm:table-cell">Weapon</th>
                 </tr>
               </thead>
@@ -78,11 +78,11 @@ export function LeaderboardPanel({
                   return (
                     <tr
                       key={entry.id}
-                      className={`border-b border-white/[0.07] transition-colors ${
+                      className={`ui-table-row transition-colors ${
                         isHighlighted ? 'bg-[#e0b25c]/14' : ''
                       }`}
                     >
-                      <td className="font-num py-2.5 pr-3 text-xs font-bold tabular-nums text-[#9e998b]">
+                      <td className="font-num overflow-hidden py-2.5 pr-2 text-[10px] font-bold tabular-nums text-[#59645f] sm:text-xs">
                         <span
                           className={
                             idx === 0
@@ -97,10 +97,10 @@ export function LeaderboardPanel({
                           #{idx + 1}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-3">
-                        <div className="font-semibold text-[#ddd9cc]">{entry.name}</div>
+                      <td className="min-w-0 overflow-hidden py-2.5 pr-2">
+                        <div className="truncate font-semibold text-[#26332f]" title={entry.name}>{entry.name}</div>
                         {entry.mapId || (entry.buildTags && entry.buildTags.length > 0) ? (
-                          <div className="mt-0.5 text-[11px] leading-tight text-[#8a8679]">
+                          <div className="mt-0.5 truncate text-[10px] leading-tight text-[#59645f] sm:text-[11px]">
                             {[
                               entry.mapId ? MAP_DEFS[entry.mapId]?.name : null,
                               ...(entry.buildTags ?? []),
@@ -110,13 +110,13 @@ export function LeaderboardPanel({
                           </div>
                         ) : null}
                       </td>
-                      <td className="font-num py-2.5 pr-3 text-right text-xs font-bold tabular-nums text-[#e0b25c]">
+                      <td className="font-num overflow-hidden py-2.5 pr-2 text-right text-[10px] font-bold tabular-nums text-[#765617] sm:text-xs">
                         {entry.score.toLocaleString()}
                       </td>
-                      <td className="font-num py-2.5 pr-3 text-right text-xs tabular-nums text-[#c8c3b5]">
+                      <td className="font-num overflow-hidden py-2.5 pr-2 text-right text-[10px] tabular-nums text-[#59645f] sm:text-xs">
                         {entry.wave}
                       </td>
-                      <td className="font-num py-2.5 pr-3 text-right text-xs tabular-nums text-[#c8c3b5]">
+                      <td className="font-num overflow-hidden py-2.5 pr-1 text-right text-[10px] tabular-nums text-[#59645f] sm:text-xs">
                         {entry.kills}
                       </td>
                       <td className="hidden py-2.5 text-right text-xs text-[#9e998b] sm:table-cell">

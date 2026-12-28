@@ -1,4 +1,4 @@
-import { Award, Skull, Trophy } from 'lucide-react';
+import { Award, Skull, Sparkles, Trophy } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { ACHIEVEMENT_MAP } from '../game/codex';
 import { getUpgradeIconDataUrl } from '../game/pixelArt';
@@ -49,26 +49,26 @@ export function GameOverModal({
           Game Over
         </h2>
 
-        <div className="mb-4 grid w-full grid-cols-2 gap-3 border-y border-white/12 py-3.5">
-          <div className="text-left">
+        <div className="mb-4 grid w-full grid-cols-2 gap-2">
+          <div className="ui-stat-card text-left">
             <div className="text-[11px] text-[#9e998b]">Score</div>
             <div className="font-num text-base font-bold text-[#e0b25c] tabular-nums">
               {hud.score.toLocaleString()}
             </div>
           </div>
-          <div className="text-right">
+          <div className="ui-stat-card text-left">
             <div className="text-[11px] text-[#9e998b]">Wave Reached</div>
             <div className="font-num text-base font-bold text-[#ddd9cc] tabular-nums">
               {hud.wave}
             </div>
           </div>
-          <div className="text-left">
+          <div className="ui-stat-card text-left">
             <div className="text-[11px] text-[#9e998b]">Zombies Defeated</div>
             <div className="font-num text-sm font-bold text-[#ddd9cc] tabular-nums">
               {hud.kills}
             </div>
           </div>
-          <div className="text-right">
+          <div className="ui-stat-card text-left">
             <div className="text-[11px] text-[#9e998b]">Shards Earned</div>
             <div className="font-num text-sm font-bold text-[#c89643] tabular-nums">
               +{hud.runShards} ({hud.totalShards})
@@ -82,15 +82,16 @@ export function GameOverModal({
               <div className="flex flex-col gap-1.5">
                 <div className="text-[11px] font-medium text-[#8a8679]">Weapons</div>
                 {hud.runWeapons.map((w) => (
-                  <div key={w.id} className="flex items-center justify-between gap-2 text-xs text-[#c8c3b5]">
+                  <div key={w.id} className="ui-card flex min-w-0 items-center justify-between gap-2 px-2.5 py-2 text-xs">
                     <div className="flex min-w-0 items-center gap-2">
                       <img
                         src={getUpgradeIconDataUrl('weapon', w.id)}
                         alt={w.name}
                         className="pixelated h-3.5 w-auto shrink-0 object-contain"
                       />
-                      <span className={`truncate font-semibold ${w.evolved ? 'text-[#e0b25c]' : ''}`}>
-                        {w.evolved ? `★ ${w.name}` : w.name}
+                      <span className={`flex min-w-0 items-center gap-1 truncate font-semibold ${w.evolved ? 'text-[#e0b25c]' : ''}`}>
+                        {w.evolved ? <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" /> : null}
+                        <span className="truncate">{w.name}</span>
                       </span>
                     </div>
                     <span className="font-num shrink-0 text-[10px] font-bold tabular-nums text-[#9e998b]">

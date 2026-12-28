@@ -1258,11 +1258,13 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
     ctx.fillRect(CHUNK_W / 2 - 42, 0, 84, CHUNK_H);
     drawChunkBordersAndBridges(ctx, chunk, rand, '#454e52', '#5d686e', '#262b2e', '#4d7357', '#78bfb5', neighborBiomes);
   } else if (chunk.biome === 'subway') {
-    const tiles = ['#6d6c75', '#76757e', '#64636b'];
+    const tiles = ['#6e6d75', '#727179', '#6a6971'];
+    ctx.fillStyle = '#626169';
+    ctx.fillRect(0, 0, CHUNK_W, CHUNK_H);
     for (let y = 0; y < CHUNK_H; y += 32) {
       for (let x = 0; x < CHUNK_W; x += 32) {
         ctx.fillStyle = tiles[Math.floor(rand() * tiles.length)];
-        ctx.fillRect(x + 1, y + 1, 30, 30);
+        ctx.fillRect(x + 1, y + 1, 31, 31);
       }
     }
     const trackTop = CHUNK_H / 2 - 76;
@@ -1291,7 +1293,7 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
     for (let y = 0; y < CHUNK_H; y += 32) {
       for (let x = 0; x < CHUNK_W; x += 32) {
         ctx.fillStyle = slabs[Math.floor(rand() * slabs.length)];
-        ctx.fillRect(x + 1, y + 1, 30, 30);
+        ctx.fillRect(x + 1, y + 1, 31, 31);
       }
     }
     ctx.fillStyle = 'rgba(158, 147, 107, 0.5)';

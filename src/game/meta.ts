@@ -1,10 +1,9 @@
-import type { MetaProfile, MetaUpgradeId, MutationDef, MutationId, SurvivorClassId, WeaponId } from './types';
+import type { MutationDef, MutationId, SurvivorClassId, SurvivorSkinId } from './types';
 
 export interface SurvivorClassDef {
   id: SurvivorClassId;
   name: string;
-  ultName: string;
-  ultDesc: string;
+  traitName: string;
   passive: string;
   accent: string;
   hpBonus: number;
@@ -18,41 +17,38 @@ export const SURVIVOR_CLASSES: SurvivorClassDef[] = [
   {
     id: 'vanguard',
     name: 'Vanguard',
-    ultName: 'Shockwave Nova',
-    ultDesc: 'Blasts back & stuns all nearby undead for heavy damage.',
-    passive: '+20 Max HP · +8% Damage',
-    accent: '#45c4b0',
-    hpBonus: 20,
+    traitName: 'Hard to Drop',
+    passive: '+12 Max HP · +4% Damage',
+    accent: '#23685e',
+    hpBonus: 12,
     speedMult: 1,
-    damageMult: 1.08,
+    damageMult: 1.04,
     reloadMult: 1,
     fireResist: 0,
   },
   {
     id: 'recon',
     name: 'Recon',
-    ultName: 'Bullet-Time',
-    ultDesc: 'Slows zombies to a crawl & boosts fire rate for 5s.',
-    passive: '+14% Speed · -18% Reload',
-    accent: '#f5b841',
+    traitName: 'Light-Footed',
+    passive: '+6% Move Speed · -6% Reload Time',
+    accent: '#765617',
     hpBonus: 0,
-    speedMult: 1.14,
+    speedMult: 1.06,
     damageMult: 1,
-    reloadMult: 0.82,
+    reloadMult: 0.94,
     fireResist: 0,
   },
   {
     id: 'pyro',
-    name: 'Pyro',
-    ultName: 'Inferno Ring',
-    ultDesc: 'Ignites a huge blazing ring of fire pools around you.',
-    passive: 'Fire-Proof · +1 Molotov',
-    accent: '#ff6448',
-    hpBonus: 10,
-    speedMult: 1.03,
-    damageMult: 1.04,
+    name: 'Firebreak',
+    traitName: 'Fireproof',
+    passive: '55% Fire Resistance · +1 Starting Molotov',
+    accent: '#a13d34',
+    hpBonus: 0,
+    speedMult: 1,
+    damageMult: 1,
     reloadMult: 1,
-    fireResist: 0.8,
+    fireResist: 0.55,
   },
 ];
 
@@ -62,159 +58,47 @@ export const SURVIVOR_CLASS_MAP: Record<SurvivorClassId, SurvivorClassDef> = {
   pyro: SURVIVOR_CLASSES[2],
 };
 
-export interface MetaUpgradeDef {
-  id: MetaUpgradeId;
+export interface SurvivorSkinDef {
+  id: SurvivorSkinId;
   name: string;
-  desc: string;
-  maxLevel: number;
-  baseCost: number;
-  costStep: number;
-  effectLabel: (level: number) => string;
-  accent: string;
-}
-
-export const META_UPGRADES: MetaUpgradeDef[] = [
-  {
-    id: 'vitality',
-    name: 'Reinforced Vest',
-    desc: 'Permanently increases starting and maximum health.',
-    maxLevel: 5,
-    baseCost: 25,
-    costStep: 20,
-    effectLabel: (lv) => `+${lv * 15} Max HP`,
-    accent: '#5ac97c',
-  },
-  {
-    id: 'firepower',
-    name: 'Hollow Rounds',
-    desc: 'Permanently boosts damage dealt by all weapons.',
-    maxLevel: 5,
-    baseCost: 30,
-    costStep: 25,
-    effectLabel: (lv) => `+${lv * 8}% Damage`,
-    accent: '#e04f3e',
-  },
-  {
-    id: 'hands',
-    name: 'Quick Hands',
-    desc: 'Faster reloads across every scavenged firearm.',
-    maxLevel: 4,
-    baseCost: 25,
-    costStep: 20,
-    effectLabel: (lv) => `-${lv * 9}% Reload`,
-    accent: '#f5a623',
-  },
-  {
-    id: 'boots',
-    name: 'Field Boots',
-    desc: 'Quicker sprint speed and shorter dodge-dash cooldown.',
-    maxLevel: 4,
-    baseCost: 25,
-    costStep: 20,
-    effectLabel: (lv) => `+${lv * 6}% Speed`,
-    accent: '#45c4b0',
-  },
-  {
-    id: 'satchel',
-    name: 'Firebomb Satchel',
-    desc: 'Carry more Molotovs and start every run stocked.',
-    maxLevel: 3,
-    baseCost: 35,
-    costStep: 30,
-    effectLabel: (lv) => `${2 + lv} Max Molotovs`,
-    accent: '#ff7043',
-  },
-  {
-    id: 'luck',
-    name: 'Scavenger Instinct',
-    desc: 'Higher crate drops and bonus Dusk Shards earned.',
-    maxLevel: 4,
-    baseCost: 30,
-    costStep: 25,
-    effectLabel: (lv) => `+${lv * 18}% Shards`,
-    accent: '#ffd166',
-  },
-];
-
-export interface StarterWeaponDef {
-  id: WeaponId;
-  name: string;
+  description: string;
   cost: number;
-  summary: string;
   accent: string;
-  ammoBonus: number;
-  pushCdReduction: number;
-  pushKbBonus: number;
+  paletteClass: SurvivorClassId;
 }
 
-export const STARTER_WEAPONS: StarterWeaponDef[] = [
+export const SURVIVOR_SKINS: SurvivorSkinDef[] = [
   {
-    id: 'pistol',
-    name: 'Field Pouch',
+    id: 'town_guard',
+    name: 'Town Guard',
+    description: 'Weathered teal field gear.',
     cost: 0,
-    summary: '+10% reserve ammo · +8% push force.',
-    accent: '#f5a623',
-    ammoBonus: 0.1,
-    pushCdReduction: 0,
-    pushKbBonus: 0.08,
-  },
-  {
-    id: 'shotgun',
-    name: 'Breacher Sling',
-    cost: 65,
-    summary: '+15% reserve ammo · -10% push cooldown.',
-    accent: '#e07a3e',
-    ammoBonus: 0.15,
-    pushCdReduction: 0.1,
-    pushKbBonus: 0.08,
-  },
-  {
-    id: 'smg',
-    name: 'Ammo Bandolier',
-    cost: 80,
-    summary: '+20% reserve ammo · -10% push cooldown.',
-    accent: '#f5c03e',
-    ammoBonus: 0.2,
-    pushCdReduction: 0.1,
-    pushKbBonus: 0.06,
-  },
-  {
-    id: 'rail',
-    name: 'Kinetic Bracers',
-    cost: 120,
-    summary: '+15% reserve ammo · -12% push CD · +25% push.',
     accent: '#45c4b0',
-    ammoBonus: 0.15,
-    pushCdReduction: 0.12,
-    pushKbBonus: 0.25,
+    paletteClass: 'vanguard',
+  },
+  {
+    id: 'forest_ranger',
+    name: 'Forest Ranger',
+    description: 'Olive trail jacket with brass accents.',
+    cost: 80,
+    accent: '#f5b841',
+    paletteClass: 'recon',
+  },
+  {
+    id: 'firewatch',
+    name: 'Firewatch',
+    description: 'Soot-dark jacket and ember-red scarf.',
+    cost: 120,
+    accent: '#ff6448',
+    paletteClass: 'pyro',
   },
 ];
 
-export function getArmoryScavengeBonuses(profile: MetaProfile) {
-  let ammoBonus = 0;
-  let pushCdReduction = 0;
-  let pushKbBonus = 0;
-  for (const kit of STARTER_WEAPONS) {
-    if (profile.unlockedWeapons.includes(kit.id)) {
-      ammoBonus += kit.ammoBonus;
-      pushCdReduction += kit.pushCdReduction;
-      pushKbBonus += kit.pushKbBonus;
-    }
-  }
-  const cappedCd = Math.min(0.42, pushCdReduction);
-  return {
-    ammoMult: 1 + ammoBonus,
-    pushCooldownMult: 1 - cappedCd,
-    pushKnockbackMult: 1 + pushKbBonus,
-    ammoPct: Math.round(ammoBonus * 100),
-    pushCdPct: Math.round(cappedCd * 100),
-    pushKbPct: Math.round(pushKbBonus * 100),
-  };
-}
-
-export function getMetaUpgradeCost(def: MetaUpgradeDef, currentLevel: number): number {
-  return def.baseCost + currentLevel * def.costStep;
-}
+export const SURVIVOR_SKIN_MAP: Record<SurvivorSkinId, SurvivorSkinDef> = {
+  town_guard: SURVIVOR_SKINS[0],
+  forest_ranger: SURVIVOR_SKINS[1],
+  firewatch: SURVIVOR_SKINS[2],
+};
 
 export const NIGHTMARE_MUTATIONS: Record<MutationId, MutationDef> = {
   crimson_rush: {

@@ -1,227 +1,145 @@
-import { X } from 'lucide-react';
+import { Check, LockKeyhole, X } from 'lucide-react';
 import { gameAudio } from '../game/audio';
-import {
-  getArmoryScavengeBonuses,
-  getMetaUpgradeCost,
-  META_UPGRADES,
-  STARTER_WEAPONS,
-  SURVIVOR_CLASSES,
-} from '../game/meta';
-import { getClassIconDataUrl, getMetaIconDataUrl, getPickupIconDataUrl, getUpgradeIconDataUrl } from '../game/pixelArt';
-import type { MetaProfile, MetaUpgradeId, SurvivorClassId, WeaponId } from '../game/types';
+import { SURVIVOR_CLASS_MAP, SURVIVOR_SKINS } from '../game/meta';
+import { getClassIconDataUrl, getPickupIconDataUrl } from '../game/pixelArt';
+import type { MetaProfile, SurvivorSkinId } from '../game/types';
 
 interface ArmoryModalProps {
   profile: MetaProfile;
-  onBuyUpgrade: (id: MetaUpgradeId) => void;
-  onSelectOrUnlockWeapon: (id: WeaponId) => void;
-  onSelectClass: (id: SurvivorClassId) => void;
+  onUnlockOrSelectSkin: (id: SurvivorSkinId) => void;
   onClose: () => void;
 }
 
-export function ArmoryModal({
-  profile,
-  onBuyUpgrade,
-  onSelectOrUnlockWeapon,
-  onSelectClass,
-  onClose,
-}: ArmoryModalProps) {
+export function ArmoryModal({ profile, onUnlockOrSelectSkin, onClose }: ArmoryModalProps) {
   const shardIcon = getPickupIconDataUrl('shard');
-  const scavengeBonus = getArmoryScavengeBonuses(profile);
 
   return (
     <div className="modal-backdrop fixed inset-0 z-40 flex items-center justify-center px-4 py-6">
-      <div className="pixel-panel flex max-h-[90vh] w-full max-w-3xl flex-col px-6 py-6">
+      <div className="pixel-panel flex max-h-[90vh] w-full max-w-3xl flex-col px-5 py-5 sm:px-6 sm:py-6">
         <div className="mb-5 flex items-center justify-between gap-4 border-b border-white/12 pb-4">
           <div>
-            <h2 className="font-pixel ui-title text-2xl font-bold tracking-wider uppercase">
-              Armory
+            <h2 className="font-pixel ui-title text-base font-bold tracking-wide uppercase sm:text-2xl sm:tracking-wider">
+              Survivor Wardrobe
             </h2>
-            <p className="font-num text-[11px] text-[#b2ada0]">
-              Saved locally · {profile.totalKills.toLocaleString()} KO · Best Wave {profile.bestWave}
+            <p className="mt-1 text-xs text-[#b2ada0]">
+              Cosmetic skins only · Traits are chosen separately
             </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="ink-well flex items-center gap-2 border-[#6e5628] px-3 py-1.5">
-              <img src={shardIcon} alt="Dusk Shards" className="pixelated h-4 w-4" />
-              <span className="font-num text-xs font-bold text-[#e0b25c] tabular-nums">
-                {profile.shards.toLocaleString()}
-              </span>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="font-num text-[10px] text-[#59645f]">
+                {profile.totalKills.toLocaleString()} KO · Best Wave {profile.bestWave}
+              </p>
+              <div className="ink-well flex items-center gap-1.5 px-2 py-0.5">
+                <img src={shardIcon} alt="" aria-hidden="true" className="pixelated h-3.5 w-3.5" />
+                <span className="font-num text-[10px] font-bold text-[#765617] tabular-nums">
+                  {profile.shards.toLocaleString()}
+                </span>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close armory"
-              className="pixel-btn-secondary flex h-9 w-9 cursor-pointer items-center justify-center"
-            >
-              <X className="h-4 w-4 text-[#ddd9cc]" />
-            </button>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close wardrobe"
+            className="pixel-btn-secondary flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center"
+          >
+            <X className="h-4 w-4 text-[#ddd9cc]" />
+          </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto pr-1">
-          {/* Survivor Classes */}
-          <section>
-            <h3 className="font-pixel mb-3 text-sm font-bold tracking-wider text-[#c8c3b5] uppercase">
-              Survivor Class
-            </h3>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              {SURVIVOR_CLASSES.map((cls) => {
-                const active = (profile.selectedClass ?? 'vanguard') === cls.id;
-                return (
-                  <button
-                    key={cls.id}
-                    type="button"
-                    onClick={() => {
-                      gameAudio.unlock();
-                      gameAudio.playWeaponSwap();
-                      onSelectClass(cls.id);
-                    }}
-                    className={`flex cursor-pointer flex-col gap-2 rounded-[5px] border p-3 text-left transition-colors ${
-                      active
-                        ? 'bg-white/[0.08]'
-                        : 'border-white/12 bg-black/25 hover:border-white/25 hover:bg-white/[0.04]'
-                    }`}
-                    style={active ? { borderColor: cls.accent } : undefined}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className="ink-well flex h-10 w-10 shrink-0 items-center justify-center"
-                        style={{ borderColor: active ? cls.accent : '#353b3a' }}
-                      >
-                        <img
-                          src={getClassIconDataUrl(cls.id)}
-                          alt={cls.name}
-                          className="pixelated h-7 w-7 object-contain"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-pixel text-base font-bold tracking-wide uppercase" style={{ color: cls.accent }}>
-                          {cls.name}
-                        </div>
-                        <div className="text-[10px] font-medium text-[#b9b4a6]">{cls.passive}</div>
-                      </div>
-                    </div>
-                    <div className="border-t border-[#343a38] pt-1.5 text-[11px] leading-snug text-[#9e998b]">
-                      <span className="font-semibold text-[#ddd9cc]">Ult [E]: {cls.ultName}</span> — {cls.ultDesc}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Backpack & Push Training */}
-          <section>
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <div className="modal-scroll flex-1 overflow-y-auto pr-1">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
               <h3 className="font-pixel text-sm font-bold tracking-wider text-[#c8c3b5] uppercase">
-                Backpack &amp; Push Training
+                Field Skins
               </h3>
-              <span className="font-num text-[10px] font-bold tracking-wide text-[#7ce8da] uppercase tabular-nums">
-                +{scavengeBonus.ammoPct}% Ammo · -{scavengeBonus.pushCdPct}% Push CD · +{scavengeBonus.pushKbPct}% Knockback
+              <p className="mt-1 text-xs leading-relaxed text-[#9e998b]">
+                Every survivor uses the same gameplay traits and stats in every outfit.
+              </p>
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <div
+                className="ui-meter h-2 w-20 shrink-0"
+                role="progressbar"
+                aria-label="Skins unlocked"
+                aria-valuemin={0}
+                aria-valuemax={SURVIVOR_SKINS.length}
+                aria-valuenow={profile.unlockedSkins.length}
+              >
+                <div
+                  className="ui-meter__fill bg-[#39786c]"
+                  style={{
+                    width: `${(profile.unlockedSkins.length / SURVIVOR_SKINS.length) * 100}%`,
+                  }}
+                />
+              </div>
+              <span className="font-num whitespace-nowrap text-[10px] font-semibold text-[#59645f]">
+                {profile.unlockedSkins.length}/{SURVIVOR_SKINS.length} UNLOCKED
               </span>
             </div>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {STARTER_WEAPONS.map((w) => {
-                const unlocked = profile.unlockedWeapons.includes(w.id);
-                const canAfford = profile.shards >= w.cost;
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    disabled={unlocked || !canAfford}
-                    onClick={() => {
-                      gameAudio.unlock();
-                      gameAudio.playArmoryBuy();
-                      onSelectOrUnlockWeapon(w.id);
-                    }}
-                    className={`flex items-center gap-3 rounded-[5px] border p-3 text-left transition-colors ${
-                      unlocked
-                        ? 'border-[#4d8c6a]/55 bg-[#182920]/55'
-                        : canAfford
-                          ? 'cursor-pointer border-white/14 bg-black/25 hover:border-[#e0b25c]/60 hover:bg-white/[0.04]'
-                          : 'cursor-not-allowed border-white/8 bg-black/20 opacity-55'
-                    }`}
-                  >
-                    <div className="ink-well flex h-12 w-14 shrink-0 items-center justify-center">
-                      <img
-                        src={getUpgradeIconDataUrl('weapon', w.id)}
-                        alt={w.name}
-                        className="pixelated h-7 w-auto"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-[#ddd9cc]">{w.name}</span>
-                        <span
-                          className="font-num text-[10px] font-bold uppercase whitespace-nowrap"
-                          style={{ color: unlocked ? '#76b87f' : '#c89643' }}
-                        >
-                          {unlocked ? 'Active' : `${w.cost} Shards`}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-[#9e998b]">{w.summary}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          </div>
 
-          {/* Permanent Upgrades */}
-          <section>
-            <h3 className="font-pixel mb-3 text-sm font-bold tracking-wider text-[#c8c3b5] uppercase">
-              Permanent Upgrades
-            </h3>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {META_UPGRADES.map((up) => {
-                const lv = profile.upgrades[up.id] ?? 0;
-                const maxed = lv >= up.maxLevel;
-                const cost = getMetaUpgradeCost(up, lv);
-                const canAfford = profile.shards >= cost;
-                return (
-                  <button
-                    key={up.id}
-                    type="button"
-                    disabled={maxed || !canAfford}
-                    onClick={() => {
-                      gameAudio.unlock();
-                      gameAudio.playArmoryBuy();
-                      onBuyUpgrade(up.id);
-                    }}
-                    className={`flex items-center gap-3 rounded-[5px] border p-3 text-left transition-colors ${
-                      maxed
-                        ? 'border-[#4d8c6a]/55 bg-[#182920]/55'
-                        : canAfford
-                          ? 'cursor-pointer border-white/14 bg-black/25 hover:border-[#e0b25c]/60 hover:bg-white/[0.04]'
-                          : 'cursor-not-allowed border-white/8 bg-black/20 opacity-60'
-                    }`}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {SURVIVOR_SKINS.map((skin) => {
+              const unlocked = profile.unlockedSkins.includes(skin.id);
+              const active = profile.selectedSkin === skin.id;
+              const canAfford = profile.shards >= skin.cost;
+              const accent = SURVIVOR_CLASS_MAP[skin.paletteClass].accent;
+              return (
+                <button
+                  key={skin.id}
+                  type="button"
+                  disabled={!unlocked && !canAfford}
+                  onClick={() => {
+                    gameAudio.unlock();
+                    if (unlocked) gameAudio.playWeaponSwap();
+                    else gameAudio.playArmoryBuy();
+                    onUnlockOrSelectSkin(skin.id);
+                  }}
+                  className={`ui-card flex min-h-48 cursor-pointer flex-col items-center gap-3 p-4 text-center disabled:cursor-not-allowed disabled:opacity-55 ${
+                    active
+                      ? 'ui-card--selected'
+                      : ''
+                  }`}
+                  style={active ? { borderColor: accent } : undefined}
+                  aria-pressed={active}
+                >
+                  <div
+                    className="ink-well relative flex h-24 w-full items-center justify-center overflow-hidden"
+                    style={{ borderColor: active ? accent : '#353b3a' }}
                   >
-                    <div className="ink-well flex h-11 w-11 shrink-0 items-center justify-center">
-                      <img
-                        src={getMetaIconDataUrl(up.id)}
-                        alt={up.name}
-                        className="pixelated h-7 w-7 object-contain"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-[#ddd9cc]">{up.name}</span>
-                        <span
-                          className="font-num text-[10px] font-bold uppercase whitespace-nowrap"
-                          style={{ color: maxed ? '#76b87f' : canAfford ? '#e0b25c' : '#8a8679' }}
-                        >
-                          {maxed ? 'Max' : `${cost}`}
-                        </span>
-                      </div>
-                      <p className="font-num text-[11px] text-[#9e998b]">
-                        Lv {lv}/{up.maxLevel} · {up.effectLabel(lv || 1)}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                    <img
+                      src={getClassIconDataUrl(skin.paletteClass)}
+                      alt=""
+                      aria-hidden="true"
+                      className="pixelated h-20 w-20 object-contain"
+                    />
+                    <span className="font-num absolute right-2 bottom-1 text-[9px] font-bold tracking-widest text-white/45 uppercase">
+                      Outfit preview
+                    </span>
+                  </div>
+                  <span className="font-pixel text-sm font-bold tracking-wide uppercase" style={{ color: accent }}>
+                    {skin.name}
+                  </span>
+                  <span className="text-xs leading-relaxed text-[#a9a495]">{skin.description}</span>
+                  <span className="font-num mt-auto text-[10px] font-bold tracking-wider uppercase">
+                    {active ? (
+                      <span className="inline-flex items-center gap-1 text-[#23685e]">
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                        Equipped
+                      </span>
+                    ) : unlocked ? (
+                      <span className="text-[#ddd9cc]">Equip Skin</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[#765617]">
+                        <LockKeyhole className="h-3 w-3" aria-hidden="true" />
+                        {skin.cost} Shards · Unlock
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="mt-5 flex justify-end border-t border-white/12 pt-4">

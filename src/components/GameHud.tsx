@@ -57,7 +57,7 @@ export function GameHud({
       ) : null}
 
       {/* Top Row — Minimal Essential Combat HUD */}
-      <div className="flex items-start justify-between gap-2 sm:gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 sm:flex sm:justify-between sm:gap-3">
         {/* Top-Left: HP + Finite Ammo */}
         <div
           className={`pixel-panel-hud flex min-w-[168px] flex-col gap-1.5 px-2.5 py-2 sm:min-w-[216px] sm:px-3 ${
@@ -71,9 +71,19 @@ export function GameHud({
                 hud.lowHp ? 'animate-pulse text-[#f05a4f]' : 'text-[#c9594e]'
               }`}
             />
-            <div className="ink-well relative h-2.5 flex-1 overflow-hidden">
+            <span className="font-num w-7 shrink-0 text-[9px] font-bold tracking-wide text-[#59645f] uppercase">
+              HP
+            </span>
+            <div
+              className="ui-meter h-2.5 flex-1"
+              role="progressbar"
+              aria-label="Health"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(hpRatio * 100)}
+            >
               <div
-                className="h-full transition-all duration-100"
+                className="ui-meter__fill"
                 style={{
                   width: `${hpRatio * 100}%`,
                   backgroundColor: hud.lowHp ? '#e04f42' : '#c45b4e',
@@ -100,6 +110,9 @@ export function GameHud({
                     : 'text-[#d9a74c]'
               }`}
             />
+            <span className="font-num w-7 shrink-0 text-[9px] font-bold tracking-wide text-[#59645f] uppercase">
+              {hud.unarmed ? 'Melee' : 'Ammo'}
+            </span>
             {hud.unarmed ? (
               <div className="flex flex-1 items-center justify-between text-[10px] leading-none">
                 <span className="font-pixel font-bold tracking-wide text-[#c8c3b5] uppercase">
@@ -111,9 +124,16 @@ export function GameHud({
               </div>
             ) : (
               <>
-                <div className="ink-well relative h-2 flex-1 overflow-hidden">
+                <div
+                  className="ui-meter h-2 flex-1"
+                  role="progressbar"
+                  aria-label="Magazine ammunition"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(ammoRatio * 100)}
+                >
                   <div
-                    className="h-full"
+                    className="ui-meter__fill"
                     style={{
                       width: `${ammoRatio * 100}%`,
                       backgroundColor: hud.reloading
@@ -140,8 +160,12 @@ export function GameHud({
           </div>
           {!hud.unarmed ? (
             <div
-              className="font-num truncate border-t border-white/12 pt-1 text-[9px] font-bold leading-none tracking-wide uppercase"
-              style={{ color: hud.weaponRarity ? WEAPON_RARITIES[hud.weaponRarity].color : '#bcb7a8' }}
+              className="font-num truncate border-t border-[#26332f]/10 pt-1 text-[9px] font-bold leading-none tracking-wide uppercase"
+              style={{
+                color: hud.weaponRarity
+                  ? `color-mix(in srgb, ${WEAPON_RARITIES[hud.weaponRarity].color} 68%, #26332f)`
+                  : '#59645f',
+              }}
             >
               {hud.weaponRarity && hud.weaponRarity !== 'common'
                 ? `${WEAPON_RARITIES[hud.weaponRarity].label} ${hud.weaponName}`
@@ -151,7 +175,7 @@ export function GameHud({
         </div>
 
         {/* Top-Center: Wave + Threat Escalation Bar */}
-        <div className="flex flex-col items-center gap-1.5">
+        <div className="col-span-2 row-start-2 flex flex-col items-center gap-1.5 sm:col-auto sm:row-auto">
           <div className="pixel-panel-hud flex min-w-[168px] flex-col gap-1 px-3 py-1.5 sm:min-w-[210px]">
             <div className="flex items-center justify-between gap-3 whitespace-nowrap">
               <span className="font-pixel text-xs font-bold leading-none text-[#e0b25c] sm:text-sm">
@@ -161,9 +185,16 @@ export function GameHud({
                 {quotaText}
               </span>
             </div>
-            <div className="ink-well relative h-2 w-full overflow-hidden">
+            <div
+              className="ui-meter h-2 w-full"
+              role="progressbar"
+              aria-label="Wave threat"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(threatRatio * 100)}
+            >
               <div
-                className="h-full transition-all duration-150"
+                className="ui-meter__fill"
                 style={{
                   width: `${threatRatio * 100}%`,
                   backgroundColor: threatFill,
@@ -173,7 +204,11 @@ export function GameHud({
             <div className="flex items-center justify-between text-[8px] leading-none tracking-wider uppercase">
               <span
                 className="font-num font-bold"
-                style={{ color: hud.waveMutationTier > 0 ? threatFill : '#9e998b' }}
+                style={{
+                  color: hud.waveMutationTier > 0
+                    ? `color-mix(in srgb, ${threatFill} 68%, #26332f)`
+                    : '#59645f',
+                }}
               >
                 {hud.waveMutationTier > 0 ? `Mutating T${hud.waveMutationTier}` : 'Threat'}
               </span>
@@ -194,9 +229,16 @@ export function GameHud({
                   {Math.round(hud.holdoutProgress * 100)}%
                 </span>
               </div>
-              <div className="ink-well h-1.5 w-full overflow-hidden">
+              <div
+                className="ui-meter h-1.5 w-full"
+                role="progressbar"
+                aria-label="Holdout progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(hud.holdoutProgress * 100)}
+              >
                 <div
-                  className="h-full bg-[#e0b25c]"
+                  className="ui-meter__fill bg-[#e0b25c]"
                   style={{ width: `${Math.max(0, Math.min(1, hud.holdoutProgress)) * 100}%` }}
                 />
               </div>
@@ -214,7 +256,10 @@ export function GameHud({
 
           {hud.toast ? (
             <div className="pixel-panel-hud px-3 py-1 text-center">
-              <div className="font-pixel text-[10px] font-bold tracking-wide uppercase" style={{ color: hud.toast.accent }}>
+              <div
+                className="font-pixel text-[10px] font-bold tracking-wide uppercase"
+                style={{ color: `color-mix(in srgb, ${hud.toast.accent} 68%, #26332f)` }}
+              >
                 {hud.toast.title}
               </div>
               <div className="text-[9px] text-[#b9b4a6]">{hud.toast.subtitle}</div>
@@ -223,7 +268,7 @@ export function GameHud({
         </div>
 
         {/* Top-Right: Map Icon + Pause + Mute */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
+        <div className="pointer-events-auto col-start-2 row-start-1 flex items-center gap-1.5">
           <button
             type="button"
             onClick={onToggleMap}
@@ -232,6 +277,7 @@ export function GameHud({
             className={`pixel-btn-secondary flex h-8 w-8 cursor-pointer items-center justify-center sm:h-9 sm:w-9 ${
               hud.worldMapOpen ? 'border-[#e0b25c]' : ''
             }`}
+            aria-pressed={hud.worldMapOpen}
           >
             <MapIcon className={`h-4 w-4 ${hud.worldMapOpen ? 'text-[#e0b25c]' : 'text-[#7ab3a8]'}`} />
           </button>
@@ -271,9 +317,16 @@ export function GameHud({
                 {Math.ceil(hud.bossHpRatio * 100)}%
               </span>
             </div>
-            <div className="ink-well h-2.5 w-full overflow-hidden">
+            <div
+              className="ui-meter h-2.5 w-full"
+              role="progressbar"
+              aria-label={`${hud.bossName} health`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(hud.bossHpRatio * 100)}
+            >
               <div
-                className="h-full bg-gradient-to-r from-[#8c2d25] to-[#d4574c]"
+                className="ui-meter__fill bg-gradient-to-r from-[#8c2d25] to-[#d4574c]"
                 style={{ width: `${hud.bossHpRatio * 100}%` }}
               />
             </div>
@@ -284,8 +337,8 @@ export function GameHud({
       {/* Boss Finisher Slow-Motion Kill Cam Banner */}
       {hud.killCamText ? (
         <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
-          <div className="border-y border-[#e0b25c]/80 bg-[#101418]/78 px-10 py-3 text-center shadow-2xl backdrop-blur-sm">
-            <div className="font-pixel animate-pulse text-2xl font-bold tracking-[0.16em] text-[#e0b25c] uppercase sm:text-4xl">
+          <div className="ui-card border-y border-[#765617]/40 px-10 py-3 text-center shadow-2xl backdrop-blur-sm">
+            <div className="font-pixel animate-pulse text-2xl font-bold tracking-[0.16em] text-[#765617] uppercase sm:text-4xl">
               {hud.killCamText}
             </div>
           </div>
@@ -303,13 +356,14 @@ export function GameHud({
           <div
             className="flex h-[13vh] w-full items-end justify-center border-b-2 pb-2"
             style={{
-              backgroundColor: 'rgba(14, 16, 17, 0.95)',
-              borderBottomColor: hud.cutscene.accent,
+              backgroundColor: 'rgba(250, 251, 248, 0.94)',
+              backdropFilter: 'blur(10px)',
+              borderBottomColor: `color-mix(in srgb, ${hud.cutscene.accent} 68%, #26332f)`,
             }}
           >
             <span
               className="font-num text-[11px] font-bold tracking-[0.26em] uppercase"
-              style={{ color: hud.cutscene.accent }}
+              style={{ color: `color-mix(in srgb, ${hud.cutscene.accent} 68%, #26332f)` }}
             >
               {hud.cutscene.category === 'boss'
                 ? 'Boss Encounter'
@@ -321,14 +375,14 @@ export function GameHud({
           <div className="flex flex-1 flex-col items-center justify-end px-4 pb-9 text-center">
             <div
               className="pixel-panel flex max-w-xl items-center gap-4 px-5 py-3.5 shadow-2xl"
-              style={{ borderColor: hud.cutscene.accent }}
+              style={{ borderColor: `color-mix(in srgb, ${hud.cutscene.accent} 68%, #26332f)` }}
             >
               {hud.cutscene.iconUrl ? (
                 <div
                   className={`ink-well flex shrink-0 items-center justify-center px-2 ${
                     hud.cutscene.category === 'boss' ? 'h-16 w-28' : 'h-14 w-14'
                   }`}
-                  style={{ borderColor: hud.cutscene.accent }}
+                  style={{ borderColor: `color-mix(in srgb, ${hud.cutscene.accent} 68%, #26332f)` }}
                 >
                   <img
                     src={hud.cutscene.iconUrl}
@@ -342,7 +396,7 @@ export function GameHud({
               <div className="text-left">
                 <div
                   className="font-pixel text-xl font-bold tracking-wider uppercase md:text-2xl"
-                  style={{ color: hud.cutscene.accent }}
+                  style={{ color: `color-mix(in srgb, ${hud.cutscene.accent} 68%, #26332f)` }}
                 >
                   {hud.cutscene.title}
                 </div>
@@ -355,8 +409,9 @@ export function GameHud({
           <div
             className="flex h-[12vh] w-full items-center justify-center border-t-2"
             style={{
-              backgroundColor: 'rgba(14, 16, 17, 0.95)',
-              borderTopColor: hud.cutscene.accent,
+              backgroundColor: 'rgba(250, 251, 248, 0.94)',
+              backdropFilter: 'blur(10px)',
+              borderTopColor: `color-mix(in srgb, ${hud.cutscene.accent} 68%, #26332f)`,
             }}
           >
             <span className="font-num text-[10px] tracking-widest text-[#9e998b] uppercase">

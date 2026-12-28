@@ -1,5 +1,5 @@
-import { META_UPGRADES, STARTER_WEAPONS, getMetaUpgradeCost } from './meta';
-import type { LeaderboardEntry, MetaProfile, MetaUpgradeId, SurvivorClassId, WeaponId } from './types';
+import { SURVIVOR_SKIN_MAP } from './meta';
+import type { LeaderboardEntry, MetaProfile, SurvivorClassId, SurvivorSkinId } from './types';
 
 const SCORES_KEY = 'duskward_leaderboard_v1';
 const NAME_KEY = 'duskward_last_callsign_v1';
@@ -26,20 +26,26 @@ function safeSetItem(key: string, value: string): void {
 export function defaultMetaProfile(): MetaProfile {
   return {
     shards: 0,
-    upgrades: {
-      vitality: 0,
-      firepower: 0,
-      hands: 0,
-      boots: 0,
-      satchel: 0,
-      luck: 0,
-    },
-    unlockedWeapons: ['pistol'],
-    selectedStarter: 'pistol',
+    unlockedSkins: ['town_guard'],
+    selectedSkin: 'town_guard',
     selectedClass: 'vanguard',
     totalKills: 0,
     bestWave: 0,
   };
+}
+
+function isSurvivorClassId(value: unknown): value is SurvivorClassId {
+  return value === 'vanguard' || value === 'recon' || value === 'pyro';
+}
+
+function isSurvivorSkinId(value: unknown): value is SurvivorSkinId {
+  return value === 'town_guard' || value === 'forest_ranger' || value === 'firewatch';
+}
+
+function skinForClass(id: SurvivorClassId): SurvivorSkinId {
+  if (id === 'recon') return 'forest_ranger';
+  if (id === 'pyro') return 'firewatch';
+  return 'town_guard';
 }
 
 export function loadMetaProfile(): MetaProfile {
@@ -47,42 +53,49 @@ export function loadMetaProfile(): MetaProfile {
   const raw = safeGetItem(META_KEY);
   if (!raw) return base;
   try {
-    const parsed = JSON.parse(raw) as Partial<MetaProfile>;
-    const upgrades = { ...base.upgrades };
-    if (parsed.upgrades && typeof parsed.upgrades === 'object') {
-      for (const def of META_UPGRADES) {
-        const val = parsed.upgrades[def.id];
-        if (typeof val === 'number' && Number.isFinite(val)) {
-          upgrades[def.id] = Math.max(0, Math.min(def.maxLevel, Math.floor(val)));
-        }
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const selectedClass = isSurvivorClassId(parsed.selectedClass) ? parsed.selectedClass : 'vanguard';
+    const unlockedSkins = new Set<SurvivorSkinId>(['town_guard']);
+
+    if (Array.isArray(parsed.unlockedSkins)) {
+      for (const skin of parsed.unlockedSkins) {
+        if (isSurvivorSkinId(skin)) unlockedSkins.add(skin);
+      }
+    } else {
+      // Preserve the equipped look from pre-wardrobe profiles and compensate existing upgrade owners with cosmetics.
+      unlockedSkins.add(skinForClass(selectedClass));
+      const oldUpgrades = parsed.upgrades;
+      const hadPermanentUpgrades =
+        typeof oldUpgrades === 'object' &&
+        oldUpgrades !== null &&
+        Object.values(oldUpgrades).some((level) => typeof level === 'number' && level > 0);
+      const oldUnlocks = parsed.unlockedWeapons;
+      if (hadPermanentUpgrades || (Array.isArray(oldUnlocks) && oldUnlocks.length > 1)) {
+        unlockedSkins.add('forest_ranger');
+        unlockedSkins.add('firewatch');
       }
     }
-    const unlockedWeapons: WeaponId[] = Array.isArray(parsed.unlockedWeapons)
-      ? Array.from(
-          new Set<WeaponId>([
-            'pistol',
-            ...parsed.unlockedWeapons.filter((w): w is WeaponId => typeof w === 'string'),
-          ])
-        )
-      : ['pistol'];
-    const selectedStarter: WeaponId =
-      typeof parsed.selectedStarter === 'string' && unlockedWeapons.includes(parsed.selectedStarter as WeaponId)
-        ? (parsed.selectedStarter as WeaponId)
-        : 'pistol';
 
-    const selectedClass: SurvivorClassId =
-      parsed.selectedClass === 'recon' || parsed.selectedClass === 'pyro'
-        ? parsed.selectedClass
-        : 'vanguard';
+    const requestedSkin = isSurvivorSkinId(parsed.selectedSkin)
+      ? parsed.selectedSkin
+      : skinForClass(selectedClass);
+    const selectedSkin = unlockedSkins.has(requestedSkin) ? requestedSkin : 'town_guard';
 
     return {
-      shards: typeof parsed.shards === 'number' && parsed.shards >= 0 ? Math.floor(parsed.shards) : 0,
-      upgrades,
-      unlockedWeapons,
-      selectedStarter,
+      shards: typeof parsed.shards === 'number' && Number.isFinite(parsed.shards) && parsed.shards >= 0
+        ? Math.floor(parsed.shards)
+        : 0,
+      unlockedSkins: [...unlockedSkins],
+      selectedSkin,
       selectedClass,
-      totalKills: typeof parsed.totalKills === 'number' ? Math.max(0, Math.floor(parsed.totalKills)) : 0,
-      bestWave: typeof parsed.bestWave === 'number' ? Math.max(0, Math.floor(parsed.bestWave)) : 0,
+      totalKills:
+        typeof parsed.totalKills === 'number' && Number.isFinite(parsed.totalKills)
+          ? Math.max(0, Math.floor(parsed.totalKills))
+          : 0,
+      bestWave:
+        typeof parsed.bestWave === 'number' && Number.isFinite(parsed.bestWave)
+          ? Math.max(0, Math.floor(parsed.bestWave))
+          : 0,
     };
   } catch {
     return base;
@@ -102,32 +115,18 @@ export function awardRunMeta(shardsEarned: number, kills: number, wave: number):
   return profile;
 }
 
-export function buyMetaUpgrade(id: MetaUpgradeId): MetaProfile {
+export function unlockOrSelectSkin(id: SurvivorSkinId): MetaProfile {
   const profile = loadMetaProfile();
-  const def = META_UPGRADES.find((u) => u.id === id);
-  if (!def) return profile;
-  const lv = profile.upgrades[id] ?? 0;
-  if (lv >= def.maxLevel) return profile;
-  const cost = getMetaUpgradeCost(def, lv);
-  if (profile.shards < cost) return profile;
-  profile.shards -= cost;
-  profile.upgrades[id] = lv + 1;
-  saveMetaProfile(profile);
-  return profile;
-}
-
-export function unlockOrSelectStarter(id: WeaponId): MetaProfile {
-  const profile = loadMetaProfile();
-  if (profile.unlockedWeapons.includes(id)) {
-    profile.selectedStarter = id;
+  const skin = SURVIVOR_SKIN_MAP[id];
+  if (profile.unlockedSkins.includes(id)) {
+    profile.selectedSkin = id;
     saveMetaProfile(profile);
     return profile;
   }
-  const def = STARTER_WEAPONS.find((w) => w.id === id);
-  if (!def || profile.shards < def.cost) return profile;
-  profile.shards -= def.cost;
-  profile.unlockedWeapons.push(id);
-  profile.selectedStarter = id;
+  if (profile.shards < skin.cost) return profile;
+  profile.shards -= skin.cost;
+  profile.unlockedSkins.push(id);
+  profile.selectedSkin = id;
   saveMetaProfile(profile);
   return profile;
 }

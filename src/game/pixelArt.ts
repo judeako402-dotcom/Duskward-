@@ -2,7 +2,6 @@ import type {
   EnemyKind,
   LampNode,
   MeleeWeaponId,
-  MetaUpgradeId,
   PerkId,
   PickupKind,
   RectObstacle,
@@ -2342,15 +2341,6 @@ const PERK_ICON_MATRICES: Record<PerkId, { rows: string[]; pal: Record<string, s
   },
 };
 
-const META_ICON_MAP: Record<MetaUpgradeId, PerkId | 'molotov'> = {
-  vitality: 'medkit',
-  firepower: 'damage',
-  hands: 'mag',
-  boots: 'speed',
-  satchel: 'molotov',
-  luck: 'firerate',
-};
-
 export function getUpgradeIconDataUrl(kind: 'weapon' | 'perk', id: WeaponId | PerkId): string {
   const key = `${kind}:${id}`;
   const cached = iconCache.get(key);
@@ -2369,12 +2359,6 @@ export function getPickupIconDataUrl(kind: PickupKind): string {
   const url = bakeMatrix(def.rows, def.pal).toDataURL('image/png');
   iconCache.set(key, url);
   return url;
-}
-
-export function getMetaIconDataUrl(id: MetaUpgradeId): string {
-  const mapped = META_ICON_MAP[id];
-  if (mapped === 'molotov') return getPickupIconDataUrl('molotov');
-  return getUpgradeIconDataUrl('perk', mapped);
 }
 
 export function getEnemyIconDataUrl(kind: import('./types').EnemyKind): string {

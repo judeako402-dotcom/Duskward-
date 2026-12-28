@@ -1,4 +1,4 @@
-import { Bomb, Crosshair, Flame, RefreshCw, Repeat2, Sparkles, Sword, Wind } from 'lucide-react';
+import { Bomb, Crosshair, Flame, RefreshCw, Repeat2, Sword, Wind } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
@@ -10,9 +10,6 @@ interface TouchControlsProps {
   shoveReady: boolean;
   reloading: boolean;
   canSwap: boolean;
-  ultCharge: number;
-  ultReady: boolean;
-  ultAccent: string;
   size: number;
   opacity: number;
   onMove: (x: number, y: number) => void;
@@ -24,7 +21,6 @@ interface TouchControlsProps {
   onMine: () => void;
   onReload: () => void;
   onSwap: () => void;
-  onUlt: () => void;
 }
 
 const STICK_MAX_RADIUS = 38;
@@ -43,9 +39,6 @@ export function TouchControls({
   shoveReady,
   reloading,
   canSwap,
-  ultCharge,
-  ultReady,
-  ultAccent,
   size,
   opacity,
   onMove,
@@ -57,7 +50,6 @@ export function TouchControls({
   onMine,
   onReload,
   onSwap,
-  onUlt,
 }: TouchControlsProps) {
   const movePointerId = useRef<number | null>(null);
   const moveOrigin = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -145,21 +137,19 @@ export function TouchControls({
       className="pointer-events-none fixed inset-0 z-20 select-none"
       style={{ opacity: clampedOpacity }}
     >
-      {/* Left weathered movement stick */}
+      {/* Left movement stick */}
       <div
         onPointerDown={handleMoveDown}
         onPointerMove={handleMoveMove}
         onPointerUp={handleMoveUp}
         onPointerCancel={handleMoveUp}
         aria-label="Move stick"
-        className="pointer-events-auto touch-none fixed bottom-5 left-5 flex h-28 w-28 origin-bottom-left items-center justify-center rounded-full border-2 border-[#595f5d] bg-[#1b1f21]/70 shadow-lg"
+        className="touch-control-stick touch-control-stick--move touch-control-surface pointer-events-auto touch-none fixed bottom-5 left-5 flex h-28 w-28 origin-bottom-left items-center justify-center rounded-full border-2"
         style={{ transform: `scale(${clampedSize})` }}
       >
         <div
-          className={`h-11 w-11 rounded-full border-2 transition-colors ${
-            moveKnob.active
-              ? 'border-[#e0b25c] bg-[#c89643]/40'
-              : 'border-[#737874] bg-[#2e3336]/85'
+          className={`touch-control-knob touch-control-stick-knob h-11 w-11 rounded-full border-2 transition-colors ${
+            moveKnob.active ? 'touch-control-knob--active' : ''
           }`}
           style={{
             transform: `translate3d(${moveKnob.dx}px, ${moveKnob.dy}px, 0)`,
@@ -167,12 +157,12 @@ export function TouchControls({
         />
       </div>
 
-      {/* Right-side weathered steel buttons + aim stick */}
+      {/* Right-side action buttons + aim stick */}
       <div
-        className="pointer-events-none fixed right-4 bottom-5 flex origin-bottom-right items-end gap-2.5 sm:right-6 sm:bottom-6 sm:gap-3.5"
+        className="touch-control-cluster pointer-events-none fixed right-4 bottom-5 flex origin-bottom-right items-end gap-2.5 sm:right-6 sm:bottom-6 sm:gap-3.5"
         style={{ transform: `scale(${clampedSize})` }}
       >
-        <div className="flex flex-col gap-1.5 pb-1 sm:gap-2">
+        <div className="touch-control-actions flex flex-col gap-1.5 pb-1 sm:gap-2">
           <div className="flex items-center justify-end gap-1.5">
             <button
               type="button"
@@ -182,44 +172,9 @@ export function TouchControls({
               }}
               disabled={!shoveReady}
               aria-label="Melee shove"
-              className={`pointer-events-auto touch-none flex h-9 w-11 items-center justify-center rounded-[3px] border-2 active:scale-95 disabled:opacity-35 ${
-                shoveReady
-                  ? 'border-[#b5ad98] bg-[#2a2822]/90 text-[#efe9d8]'
-                  : 'border-[#454c4a] bg-[#1a1e20]/80 text-[#8a8679]'
-              }`}
+              className="touch-control-button pointer-events-auto touch-none flex h-9 w-11 items-center justify-center border active:scale-95 disabled:opacity-35"
             >
               <Sword className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                onUlt();
-              }}
-              disabled={!ultReady}
-              aria-label="Trigger Class Ultimate"
-              className={`pointer-events-auto touch-none font-num relative flex h-9 w-[60px] items-center justify-center gap-0.5 overflow-hidden rounded-[3px] border-2 text-[9px] font-bold tracking-wider uppercase active:scale-95 disabled:opacity-75 ${
-                ultReady ? 'animate-pulse text-[#141310]' : 'border-[#505654] bg-[#1d2123]/88 text-[#ddd9cc]'
-              }`}
-              style={
-                ultReady
-                  ? { backgroundColor: ultAccent, borderColor: '#f0e5c9' }
-                  : undefined
-              }
-            >
-              {!ultReady ? (
-                <div
-                  className="absolute inset-y-0 left-0 opacity-35"
-                  style={{
-                    width: `${Math.round(ultCharge * 100)}%`,
-                    backgroundColor: ultAccent,
-                  }}
-                />
-              ) : null}
-              <Sparkles className="relative h-3 w-3" />
-              <span className="relative">
-                {ultReady ? 'ULT!' : `${Math.round(ultCharge * 100)}%`}
-              </span>
             </button>
           </div>
 
@@ -232,10 +187,10 @@ export function TouchControls({
               }}
               disabled={turrets <= 0}
               aria-label="Deploy turret"
-              className="pointer-events-auto touch-none relative flex h-11 w-12 items-center justify-center rounded-[3px] border-2 border-[#4d8c85] bg-[#182626]/88 text-[#7ec4bc] active:scale-95 disabled:opacity-35"
+              className="touch-control-button touch-control-button--teal pointer-events-auto touch-none relative flex h-11 w-12 items-center justify-center border active:scale-95 disabled:opacity-35"
             >
               <Crosshair className="h-4 w-4" />
-              <span className="font-num absolute -top-1.5 -right-1 min-w-[16px] rounded-[2px] border border-[#4d8c85] bg-[#141719] px-0.5 text-center text-[9px] font-bold text-[#ddd9cc] tabular-nums">
+              <span className="touch-control-count font-num absolute -top-1.5 -right-1 min-w-[16px] rounded-[4px] border px-0.5 text-center text-[9px] font-bold tabular-nums">
                 {turrets}
               </span>
             </button>
@@ -247,10 +202,10 @@ export function TouchControls({
               }}
               disabled={mines <= 0}
               aria-label="Deploy mine"
-              className="pointer-events-auto touch-none relative flex h-11 w-12 items-center justify-center rounded-[3px] border-2 border-[#b0863a] bg-[#262115]/88 text-[#e0b25c] active:scale-95 disabled:opacity-35"
+              className="touch-control-button touch-control-button--amber pointer-events-auto touch-none relative flex h-11 w-12 items-center justify-center border active:scale-95 disabled:opacity-35"
             >
               <Bomb className="h-4 w-4" />
-              <span className="font-num absolute -top-1.5 -right-1 min-w-[16px] rounded-[2px] border border-[#b0863a] bg-[#141719] px-0.5 text-center text-[9px] font-bold text-[#ddd9cc] tabular-nums">
+              <span className="touch-control-count font-num absolute -top-1.5 -right-1 min-w-[16px] rounded-[4px] border px-0.5 text-center text-[9px] font-bold tabular-nums">
                 {mines}
               </span>
             </button>
@@ -265,7 +220,7 @@ export function TouchControls({
               }}
               disabled={!canSwap}
               aria-label="Swap weapon"
-              className="pointer-events-auto touch-none flex h-12 w-12 items-center justify-center rounded-[3px] border-2 border-[#505654] bg-[#1e2225]/88 text-[#ddd9cc] active:bg-[#2c3135] disabled:opacity-35"
+              className="touch-control-button pointer-events-auto touch-none flex h-12 w-12 items-center justify-center border active:bg-[#e8eee8] disabled:opacity-35"
             >
               <Repeat2 className="h-5 w-5" />
             </button>
@@ -276,10 +231,8 @@ export function TouchControls({
                 onReload();
               }}
               aria-label="Reload weapon"
-              className={`pointer-events-auto touch-none flex h-12 w-12 flex-col items-center justify-center rounded-[3px] border-2 active:scale-95 ${
-                reloading
-                  ? 'border-[#e0b25c] bg-[#362b17]/90 text-[#e0b25c]'
-                  : 'border-[#505654] bg-[#1e2225]/88 text-[#ddd9cc]'
+              className={`touch-control-button pointer-events-auto touch-none flex h-12 w-12 flex-col items-center justify-center border active:scale-95 ${
+                reloading ? 'touch-control-button--amber' : ''
               }`}
             >
               <RefreshCw className="h-4 w-4" />
@@ -296,10 +249,10 @@ export function TouchControls({
               }}
               disabled={molotovs <= 0}
               aria-label="Throw Molotov"
-              className="pointer-events-auto touch-none relative flex h-12 w-12 items-center justify-center rounded-[3px] border-2 border-[#a84e32] bg-[#2a1914]/90 text-[#e08956] active:scale-95 disabled:opacity-35"
+              className="touch-control-button touch-control-button--rust pointer-events-auto touch-none relative flex h-12 w-12 items-center justify-center border active:scale-95 disabled:opacity-35"
             >
               <Flame className="h-5 w-5" />
-              <span className="font-num absolute -top-1.5 -right-1 min-w-[16px] rounded-[2px] border border-[#a84e32] bg-[#141719] px-0.5 text-center text-[9px] font-bold text-[#e0b25c] tabular-nums">
+              <span className="touch-control-count font-num absolute -top-1.5 -right-1 min-w-[16px] rounded-[4px] border px-0.5 text-center text-[9px] font-bold tabular-nums">
                 {molotovs}
               </span>
             </button>
@@ -311,10 +264,8 @@ export function TouchControls({
               }}
               disabled={!dashReady}
               aria-label="Dash"
-              className={`pointer-events-auto touch-none flex h-12 w-12 items-center justify-center rounded-[3px] border-2 active:scale-95 disabled:opacity-35 ${
-                dashReady
-                  ? 'border-[#4d8c85] bg-[#162928]/90 text-[#7ec4bc]'
-                  : 'border-[#454c4a] bg-[#1a1e20]/80 text-[#8a8679]'
+              className={`touch-control-button pointer-events-auto touch-none flex h-12 w-12 items-center justify-center border active:scale-95 disabled:opacity-35 ${
+                dashReady ? 'touch-control-button--teal' : ''
               }`}
             >
               <Wind className="h-5 w-5" />
@@ -328,13 +279,11 @@ export function TouchControls({
           onPointerUp={handleAimUp}
           onPointerCancel={handleAimUp}
           aria-label="Aim and fire stick"
-          className="pointer-events-auto touch-none flex h-28 w-28 items-center justify-center rounded-full border-2 border-[#b07f31] bg-[#211b14]/70 shadow-lg"
+          className="touch-control-stick touch-control-surface pointer-events-auto touch-none flex h-28 w-28 items-center justify-center rounded-full border-2"
         >
           <div
-            className={`h-11 w-11 rounded-full border-2 transition-colors ${
-              aimKnob.active
-                ? 'border-[#f0c875] bg-[#c89643]/50'
-                : 'border-[#c89643] bg-[#3b2d1b]/85'
+            className={`touch-control-knob touch-control-stick-knob h-11 w-11 rounded-full border-2 transition-colors ${
+              aimKnob.active ? 'touch-control-knob--active' : ''
             }`}
             style={{
               transform: `translate3d(${aimKnob.dx}px, ${aimKnob.dy}px, 0)`,
