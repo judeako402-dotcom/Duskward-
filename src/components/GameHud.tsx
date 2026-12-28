@@ -60,8 +60,8 @@ export function GameHud({
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 sm:flex sm:justify-between sm:gap-3">
         {/* Top-Left: HP + Finite Ammo */}
         <div
-          className={`pixel-panel-hud flex min-w-[168px] flex-col gap-1.5 px-2.5 py-2 sm:min-w-[216px] sm:px-3 ${
-            hud.playerHitFlash > 0 ? 'border-[#e05a4f]' : ''
+          className={`pixel-panel-hud pixel-panel-hud--frameless flex min-w-[168px] flex-col gap-1.5 px-2.5 py-2 sm:min-w-[216px] sm:px-3 ${
+            hud.playerHitFlash > 0 ? 'pixel-panel-hud--hit' : ''
           }`}
         >
           {/* Health Bar */}
@@ -176,7 +176,7 @@ export function GameHud({
 
         {/* Top-Center: Wave + Threat Escalation Bar */}
         <div className="col-span-2 row-start-2 flex flex-col items-center gap-1.5 sm:col-auto sm:row-auto">
-          <div className="pixel-panel-hud flex min-w-[168px] flex-col gap-1 px-3 py-1.5 sm:min-w-[210px]">
+          <div className="pixel-panel-hud pixel-panel-hud--frameless flex min-w-[168px] flex-col gap-1 px-3 py-1.5 sm:min-w-[210px]">
             <div className="flex items-center justify-between gap-3 whitespace-nowrap">
               <span className="font-pixel text-xs font-bold leading-none text-[#e0b25c] sm:text-sm">
                 WAVE {hud.wave}
