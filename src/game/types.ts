@@ -360,6 +360,7 @@ export interface HudSnapshot {
   holdoutProgress: number | null;
   holdoutLabel: string | null;
   interactionHint: 'search' | 'swap' | null;
+  subtitle: { text: string; speaker: string } | null;
 }
 
 export interface RectObstacle {

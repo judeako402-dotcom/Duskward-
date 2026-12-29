@@ -31,6 +31,11 @@ class GameAudio {
   private voiceLoading = new Set<string>();
   private voiceClipsPreloaded = false;
 
+  // Subtitle system
+  private subtitleQueue: Array<{ text: string; speaker: string; duration: number }> = [];
+  private subtitleTimer = 0;
+  private currentSubtitle: { text: string; speaker: string } | null = null;
+
   private static readonly VOICE_CLIP_BY_TEXT: Record<string, string> = {
     'Paalala sa mga residente: manatiling kalmado. Walang emergency sa barangay.': 'megaphone_wave1',
     'Hindi sila bumabagal. Lalong lumalala yung bulok.': 'mutation_tier1',
@@ -132,7 +137,58 @@ class GameAudio {
 
     gain.connect(this.sfxGain);
     src.start();
+    this.queueSubtitle(key, voice, buffer ? buffer.duration : 3);
     return true;
+  }
+
+  /**
+   * Queue a subtitle line for on-screen display during voice playback.
+   */
+  private queueSubtitle(textOrKey: string, voice: 'survivor' | 'infected' | 'radio', duration: number): void {
+    const speaker = voice === 'radio' ? 'RADIO' : voice === 'infected' ? 'INFECTED' : 'SURVIVOR';
+    this.subtitleQueue.push({ text: textOrKey, speaker, duration });
+  }
+
+  /**
+   * Advance subtitle timers and return the currently active subtitle for HUD rendering.
+   */
+  updateSubtitles(dt: number): { text: string; speaker: string } | null {
+    if (this.currentSubtitle) {
+      this.subtitleTimer -= dt;
+      if (this.subtitleTimer <= 0) {
+        this.currentSubtitle = null;
+      }
+    }
+    if (!this.currentSubtitle && this.subtitleQueue.length > 0) {
+      const next = this.subtitleQueue.shift()!;
+      this.currentSubtitle = { text: next.text, speaker: next.speaker };
+      this.subtitleTimer = next.duration;
+    }
+    return this.currentSubtitle;
+  }
+
+  getSubtitle(): { text: string; speaker: string } | null {
+    return this.currentSubtitle;
+  }
+
+  /**
+   * Trigger vibration on connected gamepads (impact rumble).
+   */
+  vibrateGamepad(durationMs = 120, strength = 0.6): void {
+    if (typeof navigator === 'undefined' || !('getGamepads' in navigator)) return;
+    try {
+      const gamepads = (navigator as Navigator & { getGamepads?: () => Gamepad[] }).getGamepads?.();
+      if (!gamepads) return;
+      for (const gp of gamepads) {
+        if (!gp) continue;
+        const act = (gp as Gamepad & { vibrationActuator?: GamepadHapticActuator }).vibrationActuator;
+        if (act?.playEffect) {
+          act.playEffect('dual-rumble', { startDelay: 0, duration: durationMs, weakMagnitude: strength * 0.5, strongMagnitude: strength });
+        }
+      }
+    } catch {
+      // Gamepad vibration not supported
+    }
   }
 
   private ensureVoicesLoaded(): SpeechSynthesisVoice[] {
@@ -241,6 +297,81 @@ class GameAudio {
     return this.settings.muted;
   }
 
+  private vocalFxGain: GainNode | null = null;
+  private vocalFilter: BiquadFilterNode | null = null;
+  private vocalVibrato: OscillatorNode | null = null;
+  private vocalVibratoGain: GainNode | null = null;
+
+  private setupVocalChain(): void {
+    if (!this.ctx || !this.sfxGain || this.vocalFilter) return;
+    const g = this.ctx.createGain();
+    g.gain.value = 1;
+    g.connect(this.sfxGain);
+    this.vocalFxGain = g;
+
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 900;
+    f.Q.value = 1.1;
+    g.connect(f);
+    this.vocalFilter = f;
+
+    const v = this.ctx.createOscillator();
+    v.type = 'sine';
+    v.frequency.value = 5.5;
+    const vg = this.ctx.createGain();
+    vg.gain.value = 70;
+    v.connect(vg);
+    vg.connect(f.frequency);
+    v.start();
+    this.vocalVibrato = v;
+    this.vocalVibratoGain = vg;
+  }
+
+  private teardownVocalChain(): void {
+    try {
+      this.vocalVibrato?.stop();
+      this.vocalVibrato?.disconnect();
+      this.vocalFilter?.disconnect();
+      this.vocalFxGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    this.vocalVibrato = null;
+    this.vocalVibratoGain = null;
+    this.vocalFilter = null;
+    this.vocalFxGain = null;
+  }
+
+  private playTtsWithFx(
+    utterance: SpeechSynthesisUtterance,
+    onEnd: () => void,
+    onError: () => void
+  ): void {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      onError();
+      return;
+    }
+    this.setupVocalChain();
+    window.speechSynthesis.speak(utterance);
+    const check = () => {
+      if (!window.speechSynthesis.speaking) {
+        this.teardownVocalChain();
+        onEnd();
+      } else {
+        requestAnimationFrame(check);
+      }
+    };
+    requestAnimationFrame(check);
+    utterance.onend = () => {
+      onEnd();
+    };
+    utterance.onerror = () => {
+      this.teardownVocalChain();
+      onError();
+    };
+  }
+
   playTagalogLine(
     text: string,
     voice: 'survivor' | 'infected' | 'radio',
@@ -281,32 +412,29 @@ class GameAudio {
     const chosenVoice = this.pickFilipinoVoice();
     utterance.voice = chosenVoice;
     utterance.lang = chosenVoice?.lang ?? language;
-    // Slightly varied natural cadence per speaker role
-    const jitter = (Math.random() - 0.5) * 0.08;
+    // Wider natural cadence jitter per speaker role to mask robotic TTS
+    const jitter = (Math.random() - 0.5) * 0.14;
     utterance.rate =
-      (voice === 'infected' ? 0.74 : voice === 'radio' ? 0.94 : 1.04) + jitter;
+      (voice === 'infected' ? 0.72 : voice === 'radio' ? 0.92 : 1.02) + jitter;
     utterance.pitch =
-      (voice === 'infected' ? 0.58 : voice === 'radio' ? 0.9 : 1.0) + jitter * 0.7;
+      (voice === 'infected' ? 0.55 : voice === 'radio' ? 0.88 : 0.98) + jitter * 0.9;
     utterance.volume = Math.min(
       1,
-      this.settings.sfxVolume * (voice === 'infected' ? 0.78 : voice === 'radio' ? 0.9 : 0.95)
+      this.settings.sfxVolume * (voice === 'infected' ? 0.75 : voice === 'radio' ? 0.88 : 0.92)
     );
 
-    utterance.onend = () => {
+    if (voice === 'radio') this.playRadioChirp(false);
+
+    const onEnd = () => {
       if (voice === 'radio') this.playRadioChirp(true);
       this.lastVoicePriority = 0;
     };
-    utterance.onerror = () => {
+    const onError = () => {
       this.lastVoicePriority = 0;
     };
 
-    if (voice === 'radio') this.playRadioChirp(false);
-    try {
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      this.lastVoicePriority = 0;
-      return false;
-    }
+    this.queueSubtitle(text, voice, Math.max(2, text.length * 0.06));
+    this.playTtsWithFx(utterance, onEnd, onError);
     return true;
   }
 

@@ -346,6 +346,7 @@ interface Player {
   molotovs: number;
   maxMolotovs: number;
   molotovCooldown: number;
+  dashTrail: Array<{ x: number; y: number; life: number }>;
 }
 
 interface Enemy {
@@ -906,6 +907,8 @@ export class DuskwardEngine {
     category: 'boss' | 'evolution' | 'legendary';
     iconUrl?: string;
   } | null = null;
+  // Subtitles (from voice clips / TTS)
+  private subtitle: { text: string; speaker: string } | null = null;
   private lastBiome: MapId = 'square';
   private maxWeaponCutsceneShown = false;
   private tempestShotCount = 0;
@@ -1704,6 +1707,7 @@ export class DuskwardEngine {
       dashCooldown: 0,
       dashDirX: 0,
       dashDirY: 0,
+      dashTrail: [],
       recoil: 0,
       muzzleFlash: 0,
       squashX: 1,
@@ -3286,6 +3290,13 @@ export class DuskwardEngine {
     };
     this.enemies.push(spawned);
 
+    // Elite spawn telegraph: notify player + controller vibration
+    if (isElite) {
+      this.spawnFloat(x, y - radius - 14, 'ELITE CHAMPION!', '#ffd166', 0.95);
+      gameAudio.vibrateGamepad(160, 0.7);
+      this.showMapEvent('ELITE CHAMPION SPAWNED!', 3.0);
+    }
+
     if (customX === undefined) {
       this.gateWarnTimers[gateIndex % 4] = 0.5;
     }
@@ -3343,6 +3354,10 @@ export class DuskwardEngine {
       bossPresent,
       this.bloodMoonTimer > 0
     );
+
+    // Subtitle advancement
+    const sub = gameAudio.updateSubtitles(dt);
+    this.subtitle = sub ?? null;
 
     // Short dramatic boss/weapon cutscene (camera pans smoothly to highlight target!)
     if (this.cutscene && this.cutscene.active) {
@@ -4190,6 +4205,7 @@ export class DuskwardEngine {
       p.squashY = 0.78;
       gameAudio.playDash();
       this.spawnBurst(p.x, p.y, 7, '#a5b0c7', 85, 0.28, 3);
+      p.dashTrail = [{ x: p.x, y: p.y, life: 0.25 }];
 
       const dashPerk = this.perks.dash ?? 0;
       if (dashPerk > 0) {
@@ -4218,6 +4234,11 @@ export class DuskwardEngine {
       if (Math.random() < 0.85) {
         this.ghosts.push({ x: p.x, y: p.y, life: 0.16, color: '#45c4b0' });
       }
+      // Record dash trail positions for fade-out ghost effect
+      if (Math.random() < 0.5) {
+        p.dashTrail.push({ x: p.x, y: p.y, life: 0.2 });
+      }
+      p.dashTrail = p.dashTrail.filter((t) => (t.life -= dt) > 0);
     } else {
       // Slippery rain & acid rain lower damping so the survivor slides smoothly on wet ground
       const wet = this.weatherKind === 'rain' || this.weatherKind === 'storm' || this.weatherKind === 'acid';
@@ -8654,6 +8675,16 @@ export class DuskwardEngine {
       ctx.globalAlpha = 0.6;
     }
 
+    // Dash ghost trail: fading afterimages behind the survivor
+    for (const tr of p.dashTrail) {
+      const alpha = Math.max(0, tr.life / 0.25);
+      ctx.save();
+      ctx.translate(Math.round(tr.x - p.x), Math.round(tr.y - p.y));
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.drawImage(sprite, -14, -26, 28, 39);
+      ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(0, Math.round(walkBob));
     ctx.rotate(moveLean);
@@ -8865,7 +8896,7 @@ export class DuskwardEngine {
       }
     }
 
-    // Elite Champion gold crown aura!
+    // Elite Champion gold crown aura + colorblind hatching pattern!
     if (e.isElite) {
       ctx.strokeStyle = 'rgba(255, 214, 92, 0.9)';
       ctx.lineWidth = 2.2;
@@ -8877,6 +8908,19 @@ export class DuskwardEngine {
       ctx.fillRect(-5, -e.radius - 23, 2, 3);
       ctx.fillRect(-1, -e.radius - 24, 2, 4);
       ctx.fillRect(3, -e.radius - 23, 2, 3);
+      // Colorblind-friendly cross-hatch on crown base
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = -6; i <= 6; i += 3) {
+        ctx.moveTo(i, -e.radius - 18);
+        ctx.lineTo(i, -e.radius - 14);
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-6, -e.radius - 16);
+      ctx.lineTo(6, -e.radius - 16);
+      ctx.stroke();
     }
 
     // Enraged / Blood Moon aura
@@ -8984,10 +9028,14 @@ export class DuskwardEngine {
     const crawlSqX = e.crawling ? 1.18 : 1;
     const crawlSqY = e.crawling ? 0.56 : 1;
     const crawlYOff = e.crawling ? 5 + Math.abs(Math.sin(e.walkPhase * 1.4)) * 1.5 : 0;
+    // Boomer low-HP swelling: pulsing visual warning before detonation!
+    const boomerSwell = e.kind === 'boomer' && e.hp / e.maxHp < 0.3
+      ? 1 + Math.sin(this.worldTime * 14) * 0.08
+      : 1;
     ctx.translate(0, Math.round(gaitBob + crawlYOff));
     ctx.scale(
-      (flip ? -1 : 1) * e.squash * spawnScale * absorbS * crawlSqX,
-      (2 - e.squash) * spawnScale * absorbS * crawlSqY
+      (flip ? -1 : 1) * e.squash * spawnScale * absorbS * crawlSqX * boomerSwell,
+      (2 - e.squash) * spawnScale * absorbS * crawlSqY * boomerSwell
     );
     ctx.rotate(
       gaitTilt +
@@ -9071,6 +9119,20 @@ export class DuskwardEngine {
       ctx.beginPath();
       ctx.arc(0, -10, e.radius + 3, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Boomer low-HP swelling glow: pulsing orange-red halo warns of imminent detonation!
+    if (e.kind === 'boomer' && e.hp / e.maxHp < 0.3) {
+      const swellAlpha = 0.35 + Math.sin(this.worldTime * 18 + e.id) * 0.25;
+      ctx.strokeStyle = `rgba(255, 138, 61, ${swellAlpha})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 6 + Math.sin(this.worldTime * 18) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 138, 61, ${swellAlpha * 0.15})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 10, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     // Subtle shattered-guard indicator on riot worker (sprite already carries Image 1 STOP sign!)
@@ -10454,6 +10516,7 @@ export class DuskwardEngine {
       holdoutProgress: activeHoldout ? activeHoldout.progress / activeHoldout.duration : null,
       holdoutLabel: activeHoldout ? activeHoldout.label : null,
       interactionHint,
+      subtitle: this.subtitle,
     };
 
     this.onHudUpdate(snap);

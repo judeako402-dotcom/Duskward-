@@ -91,7 +91,7 @@ export const CODEX_ENTRIES: Record<EnemyKind, CodexEntryDef> = {
   },
   boss_alpha: {
     kind: 'boss_alpha',
-    name: 'Warden Alpha',
+    name: 'Dusk Alpha',
     role: 'Boss',
     threat: 5,
     summary: 'Armored square enforcer that charges forward and slams the cobbles.',

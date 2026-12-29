@@ -35,6 +35,9 @@ const WorldMapModal = lazy(() =>
 const OpeningStoryModal = lazy(() =>
   import('./components/OpeningStoryModal').then((m) => ({ default: m.OpeningStoryModal }))
 );
+const ControlsSlide = lazy(() =>
+  import('./components/ControlsSlide').then((m) => ({ default: m.ControlsSlide }))
+);
 const BoatCrossingModal = lazy(() =>
   import('./components/BoatCrossingModal').then((m) => ({ default: m.BoatCrossingModal }))
 );
@@ -152,6 +155,7 @@ const INITIAL_HUD: HudSnapshot = {
   holdoutProgress: null,
   holdoutLabel: null,
   interactionHint: null,
+  subtitle: null,
   currentRegion: 'luzon_purok',
 };
 
@@ -184,8 +188,10 @@ export default function App() {
   const [showArmory, setShowArmory] = useState(false);
   const [showSurvivors, setShowSurvivors] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
-  const [showOpeningStory, setShowOpeningStory] = useState(false);
-  const [openingSeen, setOpeningSeen] = useState(false);
+const [showOpeningStory, setShowOpeningStory] = useState(false);
+const [openingSeen, setOpeningSeen] = useState(false);
+const [showControlsSlide, setShowControlsSlide] = useState(false);
+const [controlsSeen, setControlsSeen] = useState(false);
   const [crossingTarget, setCrossingTarget] = useState<RegionId | null>(null);
   const currentRegion = hud.currentRegion;
   const [savedRunId, setSavedRunId] = useState<string | null>(null);
@@ -227,12 +233,16 @@ export default function App() {
     setShowLeaderboard(false);
     setShowArmory(false);
     setSavedRunId(null);
+    if (!controlsSeen) {
+      setShowControlsSlide(true);
+      return;
+    }
     if (!openingSeen) {
       setShowOpeningStory(true);
       return;
     }
     engineRef.current?.startNewGame();
-  }, [openingSeen]);
+  }, [controlsSeen, openingSeen]);
 
   const handleSailToRegion = useCallback((dest: RegionId) => {
     engineRef.current?.setPaused(true);
@@ -255,6 +265,16 @@ export default function App() {
     setShowOpeningStory(false);
     engineRef.current?.startNewGame();
   }, []);
+
+  const handleControlsComplete = useCallback(() => {
+    setControlsSeen(true);
+    setShowControlsSlide(false);
+    if (!openingSeen) {
+      setShowOpeningStory(true);
+      return;
+    }
+    engineRef.current?.startNewGame();
+  }, [openingSeen]);
 
   const handlePause = useCallback(() => {
     engineRef.current?.togglePause();
@@ -441,6 +461,7 @@ export default function App() {
     !hud.cutscene &&
     !crossingTarget &&
     !showOpeningStory &&
+    !showControlsSlide &&
     touchInputEnabled;
 
   return (
@@ -594,6 +615,10 @@ export default function App() {
 
         {showOpeningStory ? (
           <OpeningStoryModal onComplete={handleOpeningComplete} />
+        ) : null}
+
+        {showControlsSlide ? (
+          <ControlsSlide onComplete={handleControlsComplete} gamepadConnected={false} />
         ) : null}
 
         {crossingTarget ? (

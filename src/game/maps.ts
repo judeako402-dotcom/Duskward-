@@ -1,11 +1,14 @@
 import { ARENA_H, ARENA_LAMPS, ARENA_OBSTACLES, ARENA_W, getPixelBank, PROP_SPAWN_SPOTS, WALL_T } from './pixelArt';
 import type { LampNode, MapId, RectObstacle } from './types';
+import type { RegionId } from './regions';
 
 export interface MapDef {
   id: MapId;
   name: string;
+  regionalName: string;
   tagline: string;
   accent: string;
+  regionId: RegionId;
   obstacles: RectObstacle[];
   lamps: LampNode[];
   propSpots: Array<{ x: number; y: number }>;
@@ -20,8 +23,10 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
   square: {
     id: 'square',
     name: 'Town Square',
+    regionalName: 'Barangay Duskward · Purok 4',
     tagline: 'Overgrown cobbles & fountain',
     accent: '#f5a623',
+    regionId: 'luzon_purok',
     obstacles: ARENA_OBSTACLES,
     lamps: ARENA_LAMPS,
     propSpots: PROP_SPAWN_SPOTS,
@@ -32,8 +37,10 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
   cemetery: {
     id: 'cemetery',
     name: 'Cemetery',
+    regionalName: 'Kagayan Delta · Riverfront',
     tagline: 'Crypts, fog & pale lanterns',
     accent: '#7cd1c8',
+    regionId: 'mindanao_river',
     obstacles: [
       { id: 'crypt-c', kind: 'crypt', x: ARENA_W / 2 - 48, y: ARENA_H / 2 - 40, w: 96, h: 76, blocksBullets: true },
       { id: 'crypt-w', kind: 'crypt', x: 186, y: 170, w: 68, h: 52, blocksBullets: true },
@@ -74,8 +81,10 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
   subway: {
     id: 'subway',
     name: 'Subway',
+    regionalName: 'Barangay Duskward · Estero Culvert',
     tagline: 'Tiled platforms & dark rails',
     accent: '#ffd166',
+    regionId: 'luzon_purok',
     obstacles: [
       { id: 'pil-nw', kind: 'pillar', x: 240, y: 186, w: 36, h: 36, blocksBullets: true },
       { id: 'pil-nc', kind: 'pillar', x: ARENA_W / 2 - 18, y: 186, w: 36, h: 36, blocksBullets: true },
@@ -113,8 +122,10 @@ export const MAP_DEFS: Record<MapId, MapDef> = {
   rooftop: {
     id: 'rooftop',
     name: 'Rooftop',
+    regionalName: 'Puerto Claro Landing · Ferry Seawall',
     tagline: 'Tar deck, vents & sodium glare',
     accent: '#ff8a4c',
+    regionId: 'visayas_port',
     obstacles: [
       { id: 'sky-c', kind: 'skylight', x: ARENA_W / 2 - 64, y: ARENA_H / 2 - 38, w: 128, h: 76, blocksBullets: true },
       { id: 'ac-nw', kind: 'acunit', x: 196, y: 174, w: 72, h: 48, blocksBullets: true },
@@ -559,7 +570,7 @@ export function getWorldArchwayOverlay(): HTMLCanvasElement {
   }
 
   // Painted biome signpost labels right beside each archway!
-  ctx.font = '700 13px Silkscreen, monospace';
+  ctx.font = '700 11px Silkscreen, monospace';
   ctx.textAlign = 'center';
   const sign = (txt: string, x: number, y: number, color: string) => {
     ctx.fillStyle = 'rgba(12, 15, 24, 0.88)';
@@ -568,17 +579,17 @@ export function getWorldArchwayOverlay(): HTMLCanvasElement {
     ctx.fillText(txt, x, y);
   };
 
-  sign('CEMETERY →', ARENA_W - 118, ARENA_H / 2 + 4, '#7cd1c8');
-  sign('← SQUARE', ARENA_W + 112, ARENA_H / 2 + 4, '#f5a623');
+  sign('CEMETERY →  Kagayan Delta', ARENA_W - 118, ARENA_H / 2 + 4, '#7cd1c8');
+  sign('← SQUARE  Barangay Duskward', ARENA_W + 112, ARENA_H / 2 + 4, '#f5a623');
 
-  sign('ROOFTOP →', ARENA_W - 118, ARENA_H + ARENA_H / 2 + 4, '#ff8a4c');
-  sign('← SUBWAY', ARENA_W + 112, ARENA_H + ARENA_H / 2 + 4, '#ffd166');
+  sign('ROOFTOP →  Puerto Claro', ARENA_W - 118, ARENA_H + ARENA_H / 2 + 4, '#ff8a4c');
+  sign('← SUBWAY  Estero Culvert', ARENA_W + 112, ARENA_H + ARENA_H / 2 + 4, '#ffd166');
 
-  sign('↓ SUBWAY', ARENA_W / 2, ARENA_H - 64, '#ffd166');
-  sign('↑ SQUARE', ARENA_W / 2, ARENA_H + 74, '#f5a623');
+  sign('↓ SUBWAY  Barangay Duskward', ARENA_W / 2, ARENA_H - 64, '#ffd166');
+  sign('↑ SQUARE  Purok 4', ARENA_W / 2, ARENA_H + 74, '#f5a623');
 
-  sign('↓ ROOFTOP', ARENA_W + ARENA_W / 2, ARENA_H - 64, '#ff8a4c');
-  sign('↑ CEMETERY', ARENA_W + ARENA_W / 2, ARENA_H + 74, '#7cd1c8');
+  sign('↓ ROOFTOP  Puerto Claro', ARENA_W + ARENA_W / 2, ARENA_H - 64, '#ff8a4c');
+  sign('↑ CEMETERY  Kagayan Delta', ARENA_W + ARENA_W / 2, ARENA_H + 74, '#7cd1c8');
 
   cachedArchCanvas = c;
   return c;
