@@ -5,6 +5,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 
@@ -189,9 +190,14 @@ export default function App() {
   const [showSurvivors, setShowSurvivors] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 const [showOpeningStory, setShowOpeningStory] = useState(false);
-const [openingSeen, setOpeningSeen] = useState(false);
+const [openingSeen, setOpeningSeen] = useState<boolean>(() => {
+  try { return localStorage.getItem('duskward_opening_seen') === '1'; } catch { return false; }
+});
 const [showControlsSlide, setShowControlsSlide] = useState(false);
-const [controlsSeen, setControlsSeen] = useState(false);
+const [controlsSeen, setControlsSeen] = useState<boolean>(() => {
+  try { return localStorage.getItem('duskward_controls_seen') === '1'; } catch { return false; }
+});
+const [gamepadConnected, setGamepadConnected] = useState(false);
   const [crossingTarget, setCrossingTarget] = useState<RegionId | null>(null);
   const currentRegion = hud.currentRegion;
   const [savedRunId, setSavedRunId] = useState<string | null>(null);
@@ -207,6 +213,23 @@ const [controlsSeen, setControlsSeen] = useState(false);
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
       pointerQuery?.removeEventListener?.('change', update);
+    };
+  }, []);
+
+  useEffect(() => {
+    const checkGamepads = () => {
+      const gps = navigator.getGamepads?.() ?? [];
+      const connected = Array.from(gps).some((gp) => gp !== null);
+      setGamepadConnected(connected);
+    };
+    checkGamepads();
+    window.addEventListener('gamepadconnected', checkGamepads);
+    window.addEventListener('gamepaddisconnected', checkGamepads);
+    const interval = setInterval(checkGamepads, 2000);
+    return () => {
+      window.removeEventListener('gamepadconnected', checkGamepads);
+      window.removeEventListener('gamepaddisconnected', checkGamepads);
+      clearInterval(interval);
     };
   }, []);
 
@@ -262,12 +285,14 @@ const [controlsSeen, setControlsSeen] = useState(false);
 
   const handleOpeningComplete = useCallback(() => {
     setOpeningSeen(true);
+    try { localStorage.setItem('duskward_opening_seen', '1'); } catch {}
     setShowOpeningStory(false);
     engineRef.current?.startNewGame();
   }, []);
 
   const handleControlsComplete = useCallback(() => {
     setControlsSeen(true);
+    try { localStorage.setItem('duskward_controls_seen', '1'); } catch {}
     setShowControlsSlide(false);
     if (!openingSeen) {
       setShowOpeningStory(true);
@@ -521,7 +546,8 @@ const [controlsSeen, setControlsSeen] = useState(false);
         />
       ) : null}
 
-      <Suspense fallback={null}>
+      <ErrorBoundary>
+        <Suspense fallback={null}>
         {hud.state === 'WAVE_UPGRADE' ? (
           <UpgradeModal
             wave={hud.wave}
@@ -618,7 +644,7 @@ const [controlsSeen, setControlsSeen] = useState(false);
         ) : null}
 
         {showControlsSlide ? (
-          <ControlsSlide onComplete={handleControlsComplete} gamepadConnected={false} />
+          <ControlsSlide onComplete={handleControlsComplete} gamepadConnected={gamepadConnected} />
         ) : null}
 
         {crossingTarget ? (
@@ -630,6 +656,7 @@ const [controlsSeen, setControlsSeen] = useState(false);
           />
         ) : null}
       </Suspense>
+      </ErrorBoundary>
     </main>
   );
 }

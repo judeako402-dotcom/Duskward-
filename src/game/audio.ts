@@ -2,6 +2,10 @@ import { loadAudioSettings, saveAudioSettings, saveMuted } from './storage';
 import type { AudioSettings, EnemyKind, MapId, MeleeWeaponId, WeaponId } from './types';
 
 class GameAudio {
+  // Temporarily disable voice dialogue audio to accommodate future higher-quality voice assets.
+  // Set to true to re-enable all voice cues, TTS, and recorded voice clips.
+  static readonly VOICE_DIALOGUE_ENABLED = false;
+
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
@@ -97,6 +101,10 @@ class GameAudio {
     voice: 'survivor' | 'infected' | 'radio',
     priority: 1 | 2 | 3 = voice === 'radio' ? 3 : voice === 'survivor' ? 2 : 1
   ): boolean {
+    if (!GameAudio.VOICE_DIALOGUE_ENABLED) {
+      this.queueSubtitle(key, voice, 3);
+      return false;
+    }
     if (this.settings.muted || !this.ready() || !this.ctx || !this.sfxGain) return false;
     const buffer = this.voiceBuffers.get(key);
     if (!buffer) return false;
@@ -378,6 +386,10 @@ class GameAudio {
     language = 'fil-PH',
     priority: 1 | 2 | 3 = voice === 'radio' ? 3 : voice === 'survivor' ? 2 : 1
   ): boolean {
+    if (!GameAudio.VOICE_DIALOGUE_ENABLED) {
+      this.queueSubtitle(text, voice, Math.max(2, text.length * 0.06));
+      return false;
+    }
     if (this.settings.muted || this.settings.sfxVolume <= 0.01) {
       return false;
     }

@@ -3059,7 +3059,7 @@ export class DuskwardEngine {
     const y = sp.y;
     this.dynamicSpawnGates[gateIndex % 4] = { x, y };
 
-    const waveScale = 1 + (this.wave - 1) * 0.24;
+    const waveScale = 1 + Math.pow(this.wave, 1.1) * 0.18;
     const ironhide = this.activeMutation?.id === 'ironhide' ? 1.32 : 1;
     const rushMut = this.activeMutation?.id === 'crimson_rush' ? 1.24 : 1;
 
@@ -3113,7 +3113,7 @@ export class DuskwardEngine {
         break;
       case 'boss_alpha':
         radius = 20;
-        hp = (520 + this.wave * 90) * ironhide;
+        hp = (520 + Math.min(this.wave, 10) * 90) * ironhide;
         speed = 56 * rushMut;
         damage = 26;
         scoreValue = 1200;
@@ -3121,7 +3121,7 @@ export class DuskwardEngine {
         break;
       case 'boss_juggernaut':
         radius = 22;
-        hp = (680 + this.wave * 105) * ironhide;
+        hp = (680 + Math.min(this.wave, 10) * 105) * ironhide;
         speed = 44 * rushMut;
         damage = 28;
         scoreValue = 1600;
@@ -3129,7 +3129,7 @@ export class DuskwardEngine {
         break;
       case 'boss_reaper':
         radius = 18;
-        hp = (600 + this.wave * 95) * ironhide;
+        hp = (600 + Math.min(this.wave, 10) * 95) * ironhide;
         speed = 68 * rushMut;
         damage = 24;
         scoreValue = 1900;
@@ -3137,7 +3137,7 @@ export class DuskwardEngine {
         break;
       case 'boss_amalgam':
         radius = 24;
-        hp = (720 + this.wave * 115) * ironhide;
+        hp = (720 + Math.min(this.wave, 10) * 115) * ironhide;
         speed = 46 * rushMut;
         damage = 30;
         scoreValue = 2400;
@@ -3161,7 +3161,7 @@ export class DuskwardEngine {
         break;
       case 'boss_warden':
         radius = 23;
-        hp = (760 + this.wave * 120) * ironhide;
+        hp = (760 + Math.min(this.wave, 10) * 120) * ironhide;
         speed = 50 * rushMut;
         damage = 28;
         scoreValue = 2600;
@@ -3201,9 +3201,9 @@ export class DuskwardEngine {
       !isBossKind(kind) &&
       this.wave >= 2 &&
       (kind === 'brute' || kind === 'riot' || kind === 'stalker' || kind === 'spitter' || kind === 'runner') &&
-      Math.random() < Math.min(0.16, 0.06 + this.wave * 0.012);
+       Math.random() < Math.min(0.10, 0.04 + this.wave * 0.008);
     if (isElite) {
-      hp = Math.round(hp * 1.9);
+      hp = Math.round(hp * 1.55);
       speed *= 1.14;
       damage = Math.round(damage * 1.25);
       scoreValue = Math.round(scoreValue * 2.2);
@@ -5446,6 +5446,10 @@ export class DuskwardEngine {
       if (e.kind === 'boomer') this.detonateBoomer(e);
       else this.killEnemy(e, dirX, dirY);
     } else {
+      // Boomer low-HP audio warning: SFX (not voice) so it still plays when voice is disabled
+      if (e.kind === 'boomer' && e.hp / e.maxHp < 0.3) {
+        gameAudio.playZombieGroan('boomer');
+      }
       // REALISTIC LIMB DISMEMBERMENT PHYSICS: multi-pellet shotgun blasts & heavy hits rip limbs off while zombies stay active!
       if (!isBossKind(e.kind) && e.limbsLost < 2) {
         const threshold = e.limbsLost === 0 ? 0.68 : 0.34;
@@ -10375,7 +10379,7 @@ export class DuskwardEngine {
       `${Math.round(this.waveThreat * 40)}|${this.waveMutationTier}|${this.combo}|` +
       `${Math.round(this.comboTimer * 6)}|${bossHpRatio !== null ? Math.round(bossHpRatio * 50) : -1}|` +
       `${gameAudio.isMuted() ? 1 : 0}|${this.activeToast?.id ?? 0}|${this.mapEventLabel ?? ''}|${bmLeft}|` +
-      `${this.cutscene?.title ?? ''}|${stashesFound}|${this.killCamText ?? ''}|` +
+      `${this.cutscene?.title ?? ''}|${stashesFound}|${this.killCamText ?? ''}|${this.subtitle?.text ?? ''}|` +
       `${this.weatherKind}|${this.inShelter ? 1 : 0}|${this.player.slots[0]?.id ?? ''}|${this.player.slots[1]?.id ?? ''}|` +
       `${Math.round(this.shoveCooldown * 10)}|${this.meleeId}|${this.relics.length}|${this.companions.length}|${this.survivorsRescued}|` +
       `${this.flareStock}|${this.squadStance}|${this.rerollsLeft}|${this.banishesLeft}|${this.worldMapOpen ? 1 : 0}|${this.currentRegion}|` +
