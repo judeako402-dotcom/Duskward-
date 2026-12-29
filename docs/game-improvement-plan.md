@@ -26,6 +26,8 @@ Make Duskward feel like a cohesive, original survival-horror game: readable comb
 - Touch input auto-detects coarse-pointer/mobile devices, updates when viewport or pointer capabilities change, and can still be overridden with Auto/On/Off settings. The title screen shows keyboard or touch guidance accordingly.
 - Vercel is configured for the Vite production build (`dist`) with SPA route fallback. This is deployment-ready configuration, not a deployed site.
 - The engine and art modules are large (`engine.ts`, `chunks.ts`, `pixelArt.ts`). The latest production build is 597.44 KB minified (177.76 KB gzip) and still triggers Vite's large-chunk warning. Profile and split deliberately; do not rewrite the engine just to reduce line count.
+- The Barangay Duskward premise, short story beats, environmental storytelling, voice/SFX direction, and staged Luzon/Visayas/Mindanao-inspired route expansion are planned separately in [barangay-duskward-story-and-regions-plan.md](./barangay-duskward-story-and-regions-plan.md). Treat the boat/region campaign as a staged expansion that preserves the current survival loop.
+- The 8-item combined execution priority list, pure-TS simulation architecture modules, and AI handoff status tracker live in [architecture-and-priority-roadmap.md](./architecture-and-priority-roadmap.md).
 
 ## Roadmap
 

@@ -299,7 +299,7 @@ function bakeTallSurvivorFrame(
     px(hx - 1, hy + 1, 12, 1, '#e8c448');
   }
 
-  return c;
+  return finalizeSpriteOutline(c, '#15101b', flash);
 }
 
 // Shambler
@@ -1514,360 +1514,506 @@ interface OutfitPalette {
 }
 
 const OUTFIT_STYLES: Record<ZombieOutfit, OutfitPalette> = {
-  // Suit Reporter (brown suit, red tie, green undead skin)
+  // Barangay Civilian (faded olive-gray jacket, pale decayed skin, dark jeans)
   civilian: {
-    skin: '#6ca156',
-    skinDark: '#4a7339',
-    eye: '#f2f7b0',
-    hair: '#5c3124',
-    coat: '#946e54',
-    coatDark: '#6b4c38',
-    trim: '#e8e4da',
-    tie: '#b8322e',
-    pants: '#70503c',
-    boot: '#241a16',
+    skin: '#7c9472',
+    skinDark: '#4f6348',
+    eye: '#f2f0a8',
+    hair: '#2b201c',
+    coat: '#6c7a78',
+    coatDark: '#455052',
+    trim: '#a89f8c',
+    pants: '#3a4252',
+    boot: '#211c1a',
   },
-  // Construction Worker (slate-blue skin, yellow hard hat, hi-vis vest)
+  // Construction Worker (yellow hard hat, reflective hi-vis vest over dusty shirt)
   worker: {
-    skin: '#5e64b0',
-    skinDark: '#3f4482',
-    eye: '#ffe899',
-    hair: '#3d2c20',
-    hat: '#e6a84c',
-    hatDark: '#a87228',
-    coat: '#c4bd70',
-    coatDark: '#8c8549',
-    trim: '#e8eff2',
-    pants: '#425180',
-    boot: '#52493e',
+    skin: '#73827d',
+    skinDark: '#4a5754',
+    eye: '#ffe794',
+    hair: '#29201b',
+    hat: '#d99e32',
+    hatDark: '#96661c',
+    coat: '#b8b04c',
+    coatDark: '#7a732e',
+    trim: '#d9e3e8',
+    pants: '#394866',
+    boot: '#3b3026',
   },
-  // News Cameraman (green skin, blonde swoop hair, purple NEWS tee)
+  // Office Commuter (rumpled pale button-up, loosened red tie, slacks)
   businessman: {
-    skin: '#6ca156',
-    skinDark: '#4a7339',
-    eye: '#eef5a6',
-    hair: '#a68b5b',
-    coat: '#8c87b8',
-    coatDark: '#5e5887',
-    trim: '#d6d4eb',
-    tie: '#2b2d38',
-    pants: '#3b425c',
-    boot: '#1a1c24',
+    skin: '#7b8c6e',
+    skinDark: '#4e5c45',
+    eye: '#eef2a0',
+    hair: '#241e20',
+    coat: '#b5b8bf',
+    coatDark: '#7e838f',
+    trim: '#d4d6db',
+    tie: '#9e2e2a',
+    pants: '#2f3440',
+    boot: '#181920',
   },
-  // Zombie Police Officer (slate-blue/green undead, dark navy uniform)
+  // Barangay Tanod / Police (dark navy patrol uniform, cap, gold badge)
   police: {
-    skin: '#669652',
-    skinDark: '#456b36',
+    skin: '#6e8767',
+    skinDark: '#465941',
     eye: '#e8ff99',
-    hair: '#292228',
-    hat: '#2d3f6b',
-    hatDark: '#1b2645',
-    hatAccent: '#ffd166',
-    coat: '#344c80',
-    coatDark: '#202f52',
-    badge: '#ffd166',
-    trim: '#181c24',
-    pants: '#222b42',
-    boot: '#14151c',
+    hair: '#1f1c20',
+    hat: '#263454',
+    hatDark: '#161f36',
+    hatAccent: '#e6b84c',
+    coat: '#2e4169',
+    coatDark: '#1c2945',
+    badge: '#e6b84c',
+    trim: '#161a24',
+    pants: '#1d2438',
+    boot: '#121318',
   },
-  // Butcher / Medic (slate-blue skin, bloody white apron)
+  // Clinic Nurse / Medic (torn sea-foam scrubs, blood-stained white coat)
   medic: {
-    skin: '#5e64b0',
-    skinDark: '#3f4482',
-    eye: '#ffeb99',
-    hair: '#2b2d3d',
-    hat: '#d9dfe6',
-    hatDark: '#a1acb8',
-    hatAccent: '#c42e35',
-    coat: '#e6eaed',
-    coatDark: '#b3bcc4',
+    skin: '#79858a',
+    skinDark: '#4c575c',
+    eye: '#ffea94',
+    hair: '#241d22',
+    hat: '#cfd8db',
+    hatDark: '#8f9ca3',
+    hatAccent: '#a82c32',
+    coat: '#cad4d8',
+    coatDark: '#8f9ba3',
     cross: true,
-    pants: '#3d5870',
-    boot: '#2c3038',
+    pants: '#3d636e',
+    boot: '#242930',
   },
-  // Painter Overalls (green skin, yellow-tan overalls, bun hair)
+  // Market Vendor / Butcher (stained white apron over dark tee)
   chef: {
-    skin: '#699c52',
-    skinDark: '#476e36',
-    eye: '#f2f5b0',
-    hair: '#543c29',
-    hat: '#6b4d35',
-    hatDark: '#473222',
-    coat: '#b89f63',
-    coatDark: '#877243',
-    trim: '#cfd4d9',
-    pants: '#9c834c',
-    boot: '#2c231c',
+    skin: '#75916b',
+    skinDark: '#4b6144',
+    eye: '#f2f0a8',
+    hair: '#2e221b',
+    hat: '#4f3d32',
+    hatDark: '#33251e',
+    coat: '#9c8b70',
+    coatDark: '#695b48',
+    trim: '#d4cfc5',
+    pants: '#3e3933',
+    boot: '#241d18',
   },
-  // Prisoner Orange Jumpsuit (slate-blue skin, orange suit)
+  // Utility / Drainage Crew (weathered orange work suit, respirator/backpack)
   hazmat: {
-    skin: '#5e64b0',
-    skinDark: '#3f4482',
-    eye: '#ffe47d',
-    hair: '#3b3d63',
-    coat: '#d98f5e',
-    coatDark: '#a6653c',
-    trim: '#26242b',
-    pants: '#c77c4e',
-    boot: '#615a56',
+    skin: '#6c7c78',
+    skinDark: '#44524e',
+    eye: '#ffd978',
+    hair: '#26242b',
+    coat: '#b86839',
+    coatDark: '#7d4122',
+    trim: '#d6dce0',
+    pants: '#8c4e2c',
+    boot: '#2b2826',
   },
-  // Pink-Dress Socialite (green skin, vibrant pink dress, blonde hair)
+  // Streetwear Youth / Punk (dark maroon flannel/jacket, torn denim)
   punk: {
-    skin: '#6ca156',
-    skinDark: '#4a7339',
-    eye: '#e8ffb0',
-    hair: '#d9c675',
-    coat: '#e058a8',
-    coatDark: '#a83479',
-    trim: '#ffd6ee',
-    pants: '#b84289',
-    boot: '#e878bc',
+    skin: '#7a8f6c',
+    skinDark: '#4f5e44',
+    eye: '#e8ffa6',
+    hair: '#1f1b24',
+    coat: '#7d3447',
+    coatDark: '#52202d',
+    trim: '#c48f9c',
+    pants: '#384152',
+    boot: '#1a191f',
   },
-  // Beanie Hoodie Runner (green skin, dark jacket, beanie)
+  // Rescue / Fire Responder (charcoal turnout jacket, lime reflective trim)
   firefighter: {
-    skin: '#63964d',
-    skinDark: '#426932',
-    eye: '#f5ffa6',
-    hair: '#29272b',
-    hat: '#3b393e',
-    hatDark: '#232126',
-    coat: '#3d393d',
-    coatDark: '#252226',
-    trim: '#7d7870',
-    pants: '#363b47',
-    boot: '#17181f',
+    skin: '#6e8268',
+    skinDark: '#455441',
+    eye: '#f5ff9e',
+    hair: '#211e22',
+    hat: '#363438',
+    hatDark: '#1f1d21',
+    coat: '#3d3b3f',
+    coatDark: '#262429',
+    trim: '#a8b559',
+    pants: '#2e3138',
+    boot: '#14151a',
   },
-  // Cowboy Scavenger (slate-blue skin, brown hat, cow-print chaps)
+  // Evacuee / Scavenger (khaki poncho/jacket, worn hiking pack)
   hiker: {
-    skin: '#5e64b0',
-    skinDark: '#3f4482',
-    eye: '#ffe899',
-    hair: '#4f3a2e',
-    hat: '#805c43',
-    hatDark: '#523828',
-    coat: '#c9bf9d',
-    coatDark: '#998f70',
-    trim: '#9e382e',
+    skin: '#788573',
+    skinDark: '#4d5949',
+    eye: '#ffe694',
+    hair: '#33251e',
+    hat: '#66503c',
+    hatDark: '#423224',
+    coat: '#8f8465',
+    coatDark: '#5e5641',
+    trim: '#7d3930',
     backpack: true,
-    pants: '#cfc9be',
-    boot: '#422c20',
+    pants: '#4a473e',
+    boot: '#2c221b',
   },
 };
+
+/**
+ * Applies a crisp 1px organic outline around all non-transparent pixels on a canvas,
+ * or converts the entire silhouette to a solid hit-flash color when `flash` is true.
+ */
+function finalizeSpriteOutline(
+  src: HTMLCanvasElement,
+  outlineHex = '#15101b',
+  flash = false
+): HTMLCanvasElement {
+  const w = src.width;
+  const h = src.height;
+  const sCtx = src.getContext('2d')!;
+  const img = sCtx.getImageData(0, 0, w, h);
+  const d = img.data;
+
+  const isSolid = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return false;
+    return d[(y * w + x) * 4 + 3] > 20;
+  };
+
+  const [out, oCtx] = createCanvas(w, h);
+  if (flash) {
+    oCtx.fillStyle = '#fff9eb';
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (isSolid(x, y)) {
+          oCtx.fillRect(x, y, 1, 1);
+        } else if (isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1)) {
+          oCtx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    return out;
+  }
+
+  oCtx.fillStyle = outlineHex;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (isSolid(x, y)) continue;
+      if (isSolid(x - 1, y) || isSolid(x + 1, y) || isSolid(x, y - 1) || isSolid(x, y + 1)) {
+        oCtx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  oCtx.drawImage(src, 0, 0);
+  return out;
+}
+
+function drawShadedEllipse(
+  px: (x: number, y: number, w: number, h: number, color: string) => void,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  base: string,
+  dark: string,
+  light?: string
+): void {
+  const minX = Math.floor(cx - rx);
+  const maxX = Math.ceil(cx + rx);
+  const minY = Math.floor(cy - ry);
+  const maxY = Math.ceil(cy + ry);
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const nx = (x - cx) / rx;
+      const ny = (y - cy) / ry;
+      const dist = nx * nx + ny * ny;
+      if (dist <= 1.0) {
+        if (light && nx < -0.18 && ny < -0.2 && dist < 0.72) {
+          px(x, y, 1, 1, light);
+        } else if (ny > 0.32 || nx > 0.42) {
+          px(x, y, 1, 1, dark);
+        } else {
+          px(x, y, 1, 1, base);
+        }
+      }
+    }
+  }
+}
 
 function bakeImage1ArchetypeFrame(
   kind: 'brute' | 'riot' | 'stalker' | 'spitter' | 'screamer' | 'boomer',
   frameIdx: 0 | 1 | 2 | 3,
   flash: boolean
 ): HTMLCanvasElement {
-  const isBrute = kind === 'brute';
-  const cw = isBrute ? 30 : 24;
-  const ch = isBrute ? 34 : 30;
+  const cw = kind === 'brute' ? 32 : kind === 'boomer' ? 28 : 24;
+  const ch = kind === 'brute' ? 34 : 32;
   const [c, ctx] = createCanvas(cw, ch);
   const px = (x: number, y: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = flash ? '#fff9eb' : color;
+    ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   };
-  const o = '#141019';
-  const blood = '#b5222a';
+
+  const blood = '#9e1f28';
+  const bloodBright = '#c92e36';
+  const bone = '#dfd8c7';
   const bob = frameIdx === 1 || frameIdx === 3 ? -1 : 0;
   const swing = frameIdx === 0 ? -1 : frameIdx === 2 ? 1 : 0;
+  const strideL = frameIdx === 0 ? -2 : frameIdx === 2 ? 2 : frameIdx === 1 ? -1 : 1;
+  const strideR = -strideL;
 
   if (kind === 'brute') {
-    // Massive Luchador Heavy (Image 1: green muscular body, yellow mask, red cape & trunks, yellow boots)
-    const cx = 15;
-    // Flowing red cape behind
-    px(cx - 12, 9 + bob, 24, 15, o);
-    px(cx - 11, 10 + bob, 22, 13, '#b83933');
-    px(cx - 11, 10 + bob, 22, 3, '#d9534c');
-    // Yellow wrestling boots + thick green legs
-    px(cx - 8 + swing, 23, 6, 9, o);
-    px(cx - 7 + swing, 24, 4, 3, '#6ca156');
-    px(cx - 7 + swing, 27, 5, 4, '#e6d370');
-    px(cx + 2 - swing, 23, 6, 9, o);
-    px(cx + 3 - swing, 24, 4, 3, '#6ca156');
-    px(cx + 2 - swing, 27, 5, 4, '#e6d370');
-    // Red wrestling trunks
-    px(cx - 7, 19 + bob, 14, 5, o);
-    px(cx - 6, 20 + bob, 12, 3, '#d66060');
-    // Broad muscular green torso with blood splatters
-    px(cx - 9, 9 + bob, 18, 12, o);
-    px(cx - 8, 10 + bob, 16, 10, '#6ca156');
-    px(cx - 8, 10 + bob, 3, 10, '#4d783b');
-    px(cx + 5, 10 + bob, 3, 10, '#4d783b');
-    px(cx - 4, 13 + bob, 3, 2, blood);
-    px(cx + 2, 16 + bob, 2, 2, blood);
-    px(cx - 2, 11 + bob, 4, 1, '#84bf6b');
-    // Huge punching arms + bloody knuckles
-    px(cx - 13, 10 + bob - swing, 5, 9, o);
-    px(cx - 12, 11 + bob - swing, 3, 7, '#6ca156');
-    px(cx - 12, 16 + bob - swing, 3, 2, blood);
-    px(cx + 8, 10 + bob + swing, 5, 9, o);
-    px(cx + 9, 11 + bob + swing, 3, 7, '#6ca156');
-    px(cx + 9, 16 + bob + swing, 3, 2, blood);
-    // Yellow Luchador Mask Head + open mouth
-    px(cx - 6, 1 + bob, 12, 10, o);
-    px(cx - 5, 2 + bob, 10, 8, '#e8d068');
-    px(cx - 5, 2 + bob, 10, 2, '#f5e48e');
-    // Eye slits + mouth cutout
-    px(cx - 4, 4 + bob, 3, 2, '#1e1918');
-    px(cx + 1, 4 + bob, 3, 2, '#1e1918');
-    px(cx - 3, 5 + bob, 1, 1, '#ffffff');
-    px(cx + 2, 5 + bob, 1, 1, '#ffffff');
-    px(cx - 3, 7 + bob, 6, 3, '#3b1114');
-    px(cx - 2, 7 + bob, 1, 1, '#f0e9d8');
-    px(cx + 1, 7 + bob, 1, 1, '#f0e9d8');
-    px(cx - 1, 9 + bob, 2, 1, blood);
-    return c;
+    // Hulking Mutated Heavy (32x34): broad hunched traps, scarred dark-olive skin, heavy forearms, torn work pants
+    const cx = 16;
+    const skin = '#5e7356';
+    const skinDark = '#3a4a34';
+    const skinLight = '#7c9470';
+    const pants = '#2c3442';
+    const pantsDark = '#1d222c';
+    const boot = '#1f1916';
+
+    // Thick heavy legs with bent knees & stomping boots
+    px(cx - 7 + strideL, 22, 5, 6, pantsDark);
+    px(cx - 6 + strideL, 22, 3, 5, pants);
+    px(cx - 7 + strideL, 28, 6, 3, boot);
+    px(cx - 6 + strideL, 28, 3, 1, '#3d332c');
+
+    px(cx + 2 + strideR, 22, 5, 6, pantsDark);
+    px(cx + 3 + strideR, 22, 3, 5, pants);
+    px(cx + 2 + strideR, 28, 6, 3, boot);
+    px(cx + 3 + strideR, 28, 3, 1, '#3d332c');
+
+    // Back massive arm (swings opposite)
+    px(cx - 12, 11 + bob - swing, 4, 8, skinDark);
+    px(cx - 13, 17 + bob - swing, 4, 5, skinDark);
+    px(cx - 13, 20 + bob - swing, 4, 2, blood);
+
+    // Torn waistband / belt
+    px(cx - 7, 20 + bob, 14, 3, '#211c19');
+    px(cx - 2, 20 + bob, 3, 2, '#99896b');
+
+    // Massive hunched torso + trapezius shoulders
+    drawShadedEllipse(px, cx, 14 + bob, 9.2, 7.2, skin, skinDark, skinLight);
+    // Tattered tank-top / harness remnants
+    px(cx - 7, 13 + bob, 3, 8, '#383d40');
+    px(cx + 4, 14 + bob, 3, 7, '#2c3033');
+    px(cx - 5, 19 + bob, 10, 2, '#3d4245');
+    // Rib & chest wounds + exposed muscle
+    px(cx - 3, 12 + bob, 4, 2, blood);
+    px(cx - 2, 13 + bob, 2, 1, bloodBright);
+    px(cx + 1, 15 + bob, 4, 3, blood);
+    px(cx + 2, 16 + bob, 2, 1, bone);
+    // Shoulder bone spike/scar
+    px(cx - 8, 9 + bob, 2, 2, bone);
+
+    // Front colossal arm reaching low with heavy bruised knuckles
+    px(cx + 8, 11 + bob + swing, 4, 7, skin);
+    px(cx + 9, 11 + bob + swing, 2, 6, skinLight);
+    px(cx + 9, 16 + bob + swing, 5, 6, skin);
+    px(cx + 12, 17 + bob + swing, 2, 4, skinDark);
+    px(cx + 10, 20 + bob + swing, 4, 2, blood);
+    px(cx + 13, 21 + bob + swing, 1, 1, bone);
+
+    // Small sunken hunched head nested deep between shoulders
+    drawShadedEllipse(px, cx + 1, 6.5 + bob, 4.5, 4.3, skin, skinDark, skinLight);
+    // Heavy brow ridge & furious glowing amber eyes
+    px(cx - 2, 5 + bob, 6, 1, '#263022');
+    px(cx - 1, 6 + bob, 2, 1, '#ffcf5c');
+    px(cx + 2, 6 + bob, 2, 1, '#ffcf5c');
+    // Snarling jaw with blood
+    px(cx - 1, 8 + bob, 4, 2, '#361014');
+    px(cx, 8 + bob, 1, 1, bone);
+    px(cx + 2, 8 + bob, 1, 1, bone);
+    px(cx, 10 + bob, 2, 2, blood);
+
+    return finalizeSpriteOutline(c, '#140f1a', flash);
   }
 
-  // Standard comic-pixel Image 1 silhouette (24x30)
-  const cx = 11;
-  const hy = 2 + bob;
-  const ty = 11 + bob;
+  if (kind === 'boomer') {
+    // Bloated Volatile Infected (28x32): swollen distended belly, amber-orange pustules, hunched thick neck
+    const cx = 14;
+    const skin = '#7a8a63';
+    const skinDark = '#4e593d';
+    const skinLight = '#96a87b';
+    const bile = '#f09432';
+    const bileBright = '#ffdc6e';
 
-  const drawLegs = (pants: string, boot: string) => {
-    px(cx - 5 + swing, ty + 8, 5, 9, o);
-    px(cx - 4 + swing, ty + 9, 3, 5, pants);
-    px(cx - 4 + swing, ty + 14, 4, 2, boot);
-    px(cx + 1 - swing, ty + 8, 5, 9, o);
-    px(cx + 2 - swing, ty + 9, 3, 5, pants);
-    px(cx + 1 - swing, ty + 14, 4, 2, boot);
+    // Short thick legs bearing heavy weight
+    px(cx - 6 + strideL, 23, 4, 5, '#3b3c40');
+    px(cx - 6 + strideL, 28, 5, 2, '#211c18');
+    px(cx + 2 + strideR, 23, 4, 5, '#3b3c40');
+    px(cx + 2 + strideR, 28, 5, 2, '#211c18');
+
+    // Back swollen arm
+    px(cx - 10, 13 + bob - swing, 3, 6, skinDark);
+    px(cx - 11, 18 + bob - swing, 3, 3, skinDark);
+
+    // Massively distended bloated abdomen
+    drawShadedEllipse(px, cx, 17 + bob, 8.2, 6.8, skin, skinDark, skinLight);
+    // Stretched torn shirt clinging to shoulders & sides
+    px(cx - 7, 11 + bob, 14, 3, '#544a42');
+    px(cx - 7, 13 + bob, 3, 5, '#423a33');
+    px(cx + 4, 13 + bob, 3, 5, '#423a33');
+    // Glowing pressurized boils/pustules across belly
+    px(cx - 4, 16 + bob, 3, 3, '#8f3a18');
+    px(cx - 3, 17 + bob, 2, 2, bile);
+    px(cx - 3, 17 + bob, 1, 1, bileBright);
+    px(cx + 1, 15 + bob, 3, 3, '#8f3a18');
+    px(cx + 2, 16 + bob, 2, 1, bile);
+    px(cx + 2, 16 + bob, 1, 1, bileBright);
+    px(cx - 1, 20 + bob, 4, 2, bile);
+    px(cx, 20 + bob, 2, 1, bileBright);
+    // Stretched red skin veins
+    px(cx - 5, 19 + bob, 2, 1, blood);
+    px(cx + 3, 19 + bob, 2, 1, blood);
+
+    // Front bloated reaching arm
+    px(cx + 7, 13 + bob + swing, 4, 5, skin);
+    px(cx + 9, 16 + bob + swing, 3, 4, skinDark);
+    px(cx + 10, 18 + bob + swing, 2, 1, bile);
+
+    // Thick-necked sunken head with dripping bile jaw
+    drawShadedEllipse(px, cx, 7.5 + bob, 4.4, 4.4, skin, skinDark, skinLight);
+    px(cx - 2, 6 + bob, 2, 1, '#1e1a1a');
+    px(cx + 1, 6 + bob, 2, 1, '#1e1a1a');
+    px(cx - 1, 6 + bob, 1, 1, bileBright);
+    px(cx + 2, 6 + bob, 1, 1, bileBright);
+    px(cx - 1, 9 + bob, 3, 2, '#421a12');
+    px(cx, 10 + bob, 2, 2, bile);
+    return finalizeSpriteOutline(c, '#15101b', flash);
+  }
+
+  // Standard detailed 24x32 survival-horror special infected
+  const cx = 12;
+  const drawNaturalLegs = (pants: string, pantsDark: string, boot: string) => {
+    // Back leg
+    px(cx - 4 + strideL, 21, 3, 7, pantsDark);
+    px(cx - 4 + strideL, 28, 4, 2, boot);
+    // Front leg
+    px(cx + 1 + strideR, 21, 3, 7, pants);
+    px(cx + 1 + strideR, 21, 1, 6, pantsDark);
+    px(cx + 1 + strideR, 28, 4, 2, boot);
   };
 
   if (kind === 'riot') {
-    // Construction Worker Zombie (slate-blue skin, yellow hard hat, hi-vis vest, BIG STOP sign shield!)
-    drawLegs('#425180', '#544a3d');
-    px(cx - 5, ty - 1, 11, 10, o);
-    px(cx - 4, ty, 9, 8, '#c7bd73');
-    px(cx - 2, ty, 2, 8, '#e8eff2');
-    px(cx + 2, ty, 2, 8, '#e8eff2');
-    px(cx - 4, ty + 5, 9, 1, '#e8eff2');
-    px(cx - 4, ty + 2, 2, 2, blood);
-    // Slate-blue head + expressive brows + yellow hard hat
-    px(cx - 5, hy - 1, 11, 10, o);
-    px(cx - 4, hy, 9, 8, '#5e64b0');
-    px(cx - 4, hy + 6, 9, 2, '#3f4482');
-    px(cx - 3, hy + 3, 2, 2, '#1c1826');
-    px(cx + 2, hy + 3, 2, 2, '#1c1826');
-    px(cx - 2, hy + 3, 1, 1, '#ffe899');
-    px(cx + 3, hy + 3, 1, 1, '#ffe899');
-    px(cx - 2, hy + 6, 5, 2, '#3b1114');
-    px(cx - 6, hy - 2, 13, 4, o);
-    px(cx - 5, hy - 1, 11, 2, '#e6a84c');
-    px(cx - 6, hy + 1, 13, 1, '#b87e2c');
-    // Iconic octagonal Red STOP Sign held on right side as shield!
-    px(cx + 6, ty - 2, 2, 14, '#7d7f87');
-    px(cx + 4, ty - 7, 10, 9, o);
-    px(cx + 5, ty - 6, 8, 7, '#c7322e');
-    px(cx + 5, ty - 5, 8, 1, '#e86864');
-    px(cx + 6, ty - 3, 6, 1, '#ffffff');
-    px(cx + 6, ty - 1, 6, 1, '#ffffff');
-    return c;
+    // Infected Riot Tanod / Guard: cracked visor helmet, tactical vest, weathered steel shield
+    const skin = '#6d8068';
+    const skinDark = '#465443';
+    drawNaturalLegs('#222a3b', '#171c29', '#14151a');
+    // Armored torso
+    px(cx - 4, 12 + bob, 9, 9, '#2c3647');
+    px(cx - 3, 13 + bob, 7, 7, '#3d4a5e');
+    px(cx - 3, 14 + bob, 7, 1, '#1b212e');
+    px(cx - 3, 17 + bob, 7, 1, '#1b212e');
+    px(cx - 1, 13 + bob, 2, 2, '#d4a64a'); // tarnished badge
+    px(cx + 1, 15 + bob, 2, 2, blood);
+    // Shoulder pads
+    px(cx - 6, 12 + bob, 3, 4, '#242d3d');
+    px(cx + 4, 12 + bob, 3, 4, '#242d3d');
+    // Back arm
+    px(cx - 6, 15 + bob - swing, 2, 5, '#2b3445');
+    // Heavy weathered riot shield held forward on right side
+    px(cx + 5, 11 + bob, 5, 14, '#363d45');
+    px(cx + 6, 12 + bob, 3, 12, '#5a646e');
+    px(cx + 6, 13 + bob, 3, 2, '#8fa3ab'); // scratched viewport slit
+    px(cx + 7, 17 + bob, 2, 3, blood);
+    px(cx + 6, 20 + bob, 2, 1, '#c99b38'); // caution stripe
+    // Head + cracked dark visor helmet
+    drawShadedEllipse(px, cx, 7.5 + bob, 4.2, 4.2, skin, skinDark);
+    px(cx - 4, 3 + bob, 9, 4, '#202633');
+    px(cx - 3, 2 + bob, 7, 2, '#343e52');
+    px(cx - 3, 5 + bob, 7, 2, '#4f6873'); // cracked visor
+    px(cx, 5 + bob, 1, 2, '#1a2029'); // crack
+    px(cx - 1, 6 + bob, 1, 1, '#ffefb0');
+    px(cx + 2, 6 + bob, 1, 1, '#ffefb0');
+    px(cx - 1, 9 + bob, 3, 1, '#3b1114');
+    return finalizeSpriteOutline(c, '#14101a', flash);
   }
 
   if (kind === 'stalker') {
-    // Butcher Zombie (slate-blue skin, bloody white apron, sausage links, raised cleaver!)
-    drawLegs('#3a485e', '#262930');
-    px(cx - 5, ty - 1, 11, 10, o);
-    px(cx - 4, ty, 9, 8, '#e3e8ed');
-    px(cx - 2, ty + 2, 3, 3, blood);
-    px(cx + 2, ty + 4, 2, 3, blood);
-    // Sausage links dangling on left hand
-    px(cx - 8, ty + 2 + swing, 4, 9, o);
-    px(cx - 7, ty + 3 + swing, 2, 3, '#c9757e');
-    px(cx - 7, ty + 7 + swing, 2, 3, '#c9757e');
-    // Raised bloody meat cleaver on right hand!
-    px(cx + 6, ty - 5 - swing, 6, 7, o);
-    px(cx + 7, ty - 4 - swing, 4, 5, '#cfd6de');
-    px(cx + 10, ty - 4 - swing, 1, 5, blood);
-    px(cx + 6, ty + 1 - swing, 2, 4, '#593d2c');
-    // Bald slate-blue head + crazy yellow eyes + toothy snarl
-    px(cx - 5, hy - 1, 11, 10, o);
-    px(cx - 4, hy, 9, 8, '#5e64b0');
-    px(cx - 4, hy + 6, 9, 2, '#3f4482');
-    px(cx - 3, hy + 3, 2, 2, '#181824');
-    px(cx + 2, hy + 3, 2, 2, '#181824');
-    px(cx - 2, hy + 3, 1, 1, '#fff08a');
-    px(cx + 3, hy + 3, 1, 1, '#fff08a');
-    px(cx - 2, hy + 6, 5, 2, '#3b1114');
-    px(cx - 1, hy + 6, 1, 1, '#f0e9d8');
-    px(cx + 1, hy + 6, 1, 1, '#f0e9d8');
-    return c;
+    // Feral Butcher / Stalker: hunched predatory lean, tattered blood-soaked apron, raised rusted cleaver
+    const skin = '#6f7c82';
+    const skinDark = '#485257';
+    drawNaturalLegs('#2e3138', '#1f2126', '#171618');
+    // Hunched lean torso with bloody apron
+    px(cx - 4, 12 + bob, 8, 9, '#33363b');
+    px(cx - 3, 13 + bob, 6, 9, '#bfc4c2');
+    px(cx - 2, 15 + bob, 3, 4, blood);
+    px(cx + 1, 17 + bob, 2, 3, bloodBright);
+    px(cx - 3, 21 + bob, 2, 1, blood);
+    // Back clawing arm
+    px(cx - 6, 14 + bob - swing, 2, 6, skinDark);
+    px(cx - 7, 19 + bob - swing, 2, 2, blood);
+    // Raised rusted meat cleaver
+    px(cx + 4, 11 + bob + swing, 2, 5, skin);
+    px(cx + 6, 8 + bob + swing, 2, 5, '#4f382a'); // handle
+    px(cx + 6, 4 + bob + swing, 4, 6, '#9da6ab'); // blade
+    px(cx + 9, 4 + bob + swing, 1, 6, bloodBright); // bloody edge
+    // Hunched gaunt head with matted dark hair & wide feral eyes
+    drawShadedEllipse(px, cx + 1, 7.8 + bob, 4.1, 4.3, skin, skinDark, '#8b999e');
+    px(cx - 3, 3 + bob, 7, 2, '#1f1b1d');
+    px(cx - 2, 5 + bob, 1, 2, '#1f1b1d');
+    px(cx - 1, 7 + bob, 1, 1, '#fff08a');
+    px(cx + 2, 7 + bob, 1, 1, '#fff08a');
+    px(cx - 1, 9 + bob, 4, 2, '#3b1114');
+    px(cx, 9 + bob, 1, 1, bone);
+    px(cx + 2, 9 + bob, 1, 1, bone);
+    return finalizeSpriteOutline(c, '#14101a', flash);
   }
 
   if (kind === 'spitter') {
-    // News Cameraman Zombie (green skin, blonde swoop hair, purple NEWS tee, big TV camera!)
-    drawLegs('#3a4259', '#1c1d24');
-    px(cx - 5, ty - 1, 11, 10, o);
-    px(cx - 4, ty, 9, 8, '#8c87b8');
-    px(cx - 2, ty + 2, 5, 2, '#e6e8f2');
-    px(cx - 3, ty + 5, 2, 2, '#78c942'); // toxic acid splash
-    // Shoulder TV camera
-    px(cx - 9, hy + 1, 8, 6, o);
-    px(cx - 8, hy + 2, 6, 4, '#4e545e');
-    px(cx - 9, hy + 2, 2, 4, '#94eb59'); // glowing acid lens!
-    px(cx - 5, hy + 1, 2, 1, '#e04f3e'); // REC light
-    // Green head + blonde swoop hair + dripping acid jaw
-    px(cx - 5, hy - 1, 11, 10, o);
-    px(cx - 4, hy, 9, 8, '#6ca156');
-    px(cx - 4, hy + 6, 9, 2, '#4a7339');
-    px(cx - 5, hy - 2, 11, 3, o);
-    px(cx - 4, hy - 1, 9, 2, '#a88c5c');
-    px(cx - 3, hy + 3, 2, 2, '#181c18');
-    px(cx + 2, hy + 3, 2, 2, '#181c18');
-    px(cx - 2, hy + 3, 1, 1, '#b8ff6e');
-    px(cx + 3, hy + 3, 1, 1, '#b8ff6e');
-    px(cx - 2, hy + 6, 5, 2, '#2d4718');
-    px(cx, hy + 7, 2, 2, '#8ce04f');
-    return c;
+    // Toxic Spitter: distended glowing acid-green throat sac, chemical-stained torn shirt, bile hands
+    const skin = '#6c8754';
+    const skinDark = '#445733';
+    const acid = '#89e84a';
+    const acidBright = '#d9ff8a';
+    drawNaturalLegs('#2e3633', '#1f2422', '#17191a');
+    // Hunched chemical-soaked shirt
+    px(cx - 4, 12 + bob, 8, 9, '#4c5459');
+    px(cx - 3, 13 + bob, 6, 7, '#646e75');
+    px(cx - 2, 15 + bob, 3, 4, acid);
+    px(cx - 1, 16 + bob, 1, 2, acidBright);
+    px(cx + 1, 18 + bob, 2, 2, acid);
+    // Glowing shoulder pustule
+    px(cx - 5, 11 + bob, 2, 2, acid);
+    px(cx - 5, 11 + bob, 1, 1, acidBright);
+    // Back arm dripping bile
+    px(cx - 6, 14 + bob - swing, 2, 5, skinDark);
+    px(cx - 6, 19 + bob - swing, 2, 2, acid);
+    // Front reaching arm glowing with acid
+    px(cx + 4, 13 + bob + swing, 4, 2, skin);
+    px(cx + 7, 13 + bob + swing, 3, 2, acid);
+    px(cx + 9, 14 + bob + swing, 1, 2, acidBright);
+    // Head with unhinged acid jaw & glowing swollen throat sac
+    drawShadedEllipse(px, cx, 7.3 + bob, 4.2, 4.3, skin, skinDark, '#8bab6d');
+    px(cx - 3, 3 + bob, 6, 2, '#282e24');
+    px(cx - 2, 6 + bob, 1, 1, acidBright);
+    px(cx + 1, 6 + bob, 1, 1, acidBright);
+    // Distended glowing throat sac
+    drawShadedEllipse(px, cx + 1, 11.2 + bob, 2.8, 2.3, acid, '#4d9128', acidBright);
+    px(cx - 1, 8 + bob, 4, 2, '#284018');
+    px(cx, 9 + bob, 2, 2, acidBright);
+    return finalizeSpriteOutline(c, '#14101a', flash);
   }
 
-  if (kind === 'screamer') {
-    // Pink-Dress Socialite Zombie (bright pink ruffled dress, wavy blonde hair, green skin!)
-    drawLegs('#6ca156', '#e878bc');
-    px(cx - 6, ty - 1, 13, 11, o);
-    px(cx - 5, ty, 11, 9, '#e058a8');
-    px(cx - 5, ty + 6, 11, 3, '#b83c85');
-    px(cx - 3, ty + 3, 2, 2, blood);
-    // Purple handbag
-    px(cx + 6, ty + 3 + swing, 5, 6, o);
-    px(cx + 7, ty + 4 + swing, 3, 4, '#8f47c9');
-    // Green head + fluffy wavy blonde hair + wide screaming mouth!
-    px(cx - 6, hy - 1, 13, 11, o);
-    px(cx - 5, hy, 11, 8, '#d9c675');
-    px(cx - 4, hy + 1, 9, 7, '#6ca156');
-    px(cx - 3, hy + 3, 2, 2, '#1c1824');
-    px(cx + 2, hy + 3, 2, 2, '#1c1824');
-    px(cx - 2, hy + 3, 1, 1, '#fff8b0');
-    px(cx + 3, hy + 3, 1, 1, '#fff8b0');
-    px(cx - 2, hy + 6, 5, 3, '#3b1114');
-    px(cx - 1, hy + 6, 3, 1, '#f0e9d8');
-    px(cx, hy + 8, 2, 1, blood);
-    return c;
-  }
-
-  // Boomer -> Prisoner Zombie (slate-blue skin, orange jumpsuit, blood splatters, iron ball & chain!)
-  drawLegs('#c77c4e', '#615a56');
-  // Heavy iron ball & chain attached to ankle
-  px(cx - 10, ty + 11, 5, 5, o);
-  px(cx - 9, ty + 12, 3, 3, '#686e7a');
-  px(cx - 6, ty + 13, 3, 1, '#9ca4b3');
-  px(cx - 6, ty - 1, 13, 10, o);
-  px(cx - 5, ty, 11, 8, '#d98f5e');
-  px(cx - 3, ty + 2, 3, 3, blood);
-  px(cx + 2, ty + 4, 3, 2, blood);
-  px(cx - 1, ty, 2, 8, '#a6653c');
-  // Bald slate-blue head + volatile glowing yellow/red mouth
-  px(cx - 5, hy - 1, 11, 10, o);
-  px(cx - 4, hy, 9, 8, '#5e64b0');
-  px(cx - 4, hy + 6, 9, 2, '#3f4482');
-  px(cx - 3, hy + 3, 2, 2, '#1c1824');
-  px(cx + 2, hy + 3, 2, 2, '#1c1824');
-  px(cx - 2, hy + 3, 1, 1, '#ff7f50');
-  px(cx + 3, hy + 3, 1, 1, '#ff7f50');
-  px(cx - 2, hy + 6, 5, 2, '#3b1114');
-  px(cx, hy + 7, 2, 2, blood);
-  return c;
+  // Screamer / Banshee: emaciated silhouette, wide unhinged screaming mouth, frayed dark shawl, wispy hair
+  const skin = '#8c8a91';
+  const skinDark = '#5c5a63';
+  drawNaturalLegs('#2e2b33', '#1e1c21', '#18161a');
+  // Torn dark shawl / tattered long dress
+  px(cx - 4, 12 + bob, 8, 11, '#3b2c38');
+  px(cx - 3, 13 + bob, 6, 9, '#574052');
+  px(cx - 4, 21 + bob, 2, 2, '#2e222b');
+  px(cx + 2, 22 + bob, 2, 2, '#2e222b');
+  px(cx - 1, 14 + bob, 2, 5, blood);
+  // Thin pale arms flung outward shrieking
+  px(cx - 7, 11 + bob - swing, 3, 2, skinDark);
+  px(cx - 8, 10 + bob - swing, 2, 3, skin);
+  px(cx + 4, 11 + bob + swing, 4, 2, skin);
+  px(cx + 7, 9 + bob + swing, 2, 3, skin);
+  // Pale head + windswept dark hair + gaping black-red screaming mouth
+  drawShadedEllipse(px, cx, 7.2 + bob, 4.1, 4.4, skin, skinDark, '#b0adb5');
+  px(cx - 5, 3 + bob, 9, 4, '#1e1921');
+  px(cx - 6, 6 + bob, 2, 6, '#1e1921');
+  px(cx + 4, 5 + bob, 2, 5, '#1e1921');
+  px(cx - 2, 6 + bob, 1, 1, '#fff0b3');
+  px(cx + 1, 6 + bob, 1, 1, '#fff0b3');
+  px(cx - 1, 8 + bob, 3, 4, '#290a10');
+  px(cx, 8 + bob, 1, 1, bone);
+  px(cx, 11 + bob, 1, 1, bloodBright);
+  return finalizeSpriteOutline(c, '#14101a', flash);
 }
 
 function makeImage1Pair(kind: 'brute' | 'riot' | 'stalker' | 'spitter' | 'screamer' | 'boomer'): SpritePair {
@@ -1894,16 +2040,18 @@ function bakeZombieOutfitFrame(
   flash: boolean
 ): HTMLCanvasElement {
   const s = OUTFIT_STYLES[outfit];
-  // Tall Zombie Pack proportions (20x28 logical px) with crisp #141019 ink outlines & expressive faces!
-  const [c, ctx] = createCanvas(20, 28);
+  // Detailed 24x32 exact 3:4 proportions matching engine drawW=30, drawH=40 with zero stretching
+  const [c, ctx] = createCanvas(24, 32);
   const px = (x: number, y: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = flash ? '#fff9eb' : color;
+    ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   };
 
-  const outline = '#141019';
-  const blood = '#b5222a';
+  const blood = '#9e1f28';
+  const bloodBright = '#c73038';
   const isRunner = archetype === 'runner';
+  const cx = isRunner ? 12 : 11;
+  const lean = isRunner ? 1 : 0;
   const bobY = isRunner
     ? frameIdx === 1 || frameIdx === 3
       ? -1
@@ -1911,153 +2059,150 @@ function bakeZombieOutfitFrame(
     : frameIdx === 2
       ? 1
       : 0;
-  const headX = isRunner ? 6 : 5;
-  const headY = (isRunner ? 3 : 2) + bobY;
-  const torsoX = 5;
-  const torsoY = headY + 9;
+  const headX = cx + lean;
+  const headY = (isRunner ? 7.6 : 7.0) + bobY;
+  const torsoTop = 12 + bobY;
 
-  // Backpack behind torso for hiker / air tank for hazmat & firefighter
+  // Backpack or drainage air-tank behind torso
   if (s.backpack) {
-    px(torsoX - 3, torsoY, 4, 8, outline);
-    px(torsoX - 2, torsoY + 1, 2, 6, '#7a5236');
+    px(cx - 6, torsoTop + 1, 3, 7, '#5c3f28');
+    px(cx - 5, torsoTop + 2, 1, 5, '#7a5436');
   } else if (outfit === 'hazmat') {
-    px(torsoX - 3, torsoY + 1, 3, 6, outline);
-    px(torsoX - 2, torsoY + 2, 2, 4, '#59636b');
+    px(cx - 6, torsoTop + 1, 3, 6, '#505a61');
+    px(cx - 5, torsoTop + 2, 1, 4, '#7d8a94');
   }
 
-  // Legs + heavy boots (4-frame lurching stride)
-  let lx = 6;
-  let rx = 11;
-  let ly = torsoY + 8;
-  let ry = torsoY + 8;
+  // Natural 4-frame articulated legs with knee shade & boots
+  let lOff = 0;
+  let rOff = 0;
+  let lLift = 0;
+  let rLift = 0;
   if (isRunner) {
     if (frameIdx === 0) {
-      lx = 4;
-      rx = 12;
-      ly -= 1;
+      lOff = -3;
+      rOff = 3;
+      lLift = 1;
     } else if (frameIdx === 1) {
-      lx = 6;
-      rx = 10;
-      ry -= 1;
+      lOff = -1;
+      rOff = 1;
+      rLift = 1;
     } else if (frameIdx === 2) {
-      lx = 12;
-      rx = 4;
-      ry -= 1;
+      lOff = 3;
+      rOff = -3;
+      rLift = 1;
     } else {
-      lx = 9;
-      rx = 6;
-      ly -= 1;
+      lOff = 1;
+      rOff = -1;
+      lLift = 1;
     }
   } else {
     if (frameIdx === 0) {
-      lx = 5;
-      rx = 11;
+      lOff = -2;
+      rOff = 2;
     } else if (frameIdx === 1) {
-      lx = 6;
-      rx = 10;
-      ry -= 1;
+      lOff = -1;
+      rOff = 1;
+      rLift = 1;
     } else if (frameIdx === 2) {
-      lx = 10;
-      rx = 6;
+      lOff = 2;
+      rOff = -1;
     } else {
-      lx = 7;
-      rx = 11;
-      ly -= 1;
+      lOff = 0;
+      rOff = 2;
+      lLift = 1;
     }
   }
 
-  px(lx - 1, ly - 1, 5, 7, outline);
-  px(lx, ly, 3, 4, s.pants);
-  px(lx, ly + 4, 4, 2, s.boot);
+  // Back leg (darker for depth separation)
+  px(cx - 3 + lOff, torsoTop + 8, 3, 7 - lLift, '#22242c');
+  px(cx - 3 + lOff, torsoTop + 15 - lLift, 4, 2, s.boot);
 
-  px(rx - 1, ry - 1, 5, 7, outline);
-  px(rx, ry, 3, 4, s.pants);
-  px(rx, ry + 4, 4, 2, s.boot);
+  // Front leg with subtle thigh highlight
+  px(cx + 1 + rOff, torsoTop + 8, 3, 7 - rLift, s.pants);
+  px(cx + 3 + rOff, torsoTop + 8, 1, 6 - rLift, '#22242c');
+  px(cx + 1 + rOff, torsoTop + 15 - rLift, 4, 2, s.boot);
 
-  // Back arm
+  // Back swinging arm (darker/occluded)
   const armBob = frameIdx === 0 || frameIdx === 3 ? 0 : 1;
-  px(torsoX - 3, torsoY + 2 + armBob, 3, 6, outline);
-  px(torsoX - 2, torsoY + 3 + armBob, 2, 3, s.coatDark);
-  px(torsoX - 2, torsoY + 6 + armBob, 2, 1, s.visor ? '#1c2026' : s.skinDark);
+  px(cx - 5, torsoTop + 2 + armBob, 2, 4, s.coatDark);
+  px(cx - 6, torsoTop + 5 + armBob, 2, 3, s.skinDark);
 
-  // Torso outline + fill + shading
-  px(torsoX - 1, torsoY - 1, 12, 10, outline);
-  px(torsoX, torsoY, 10, 8, s.coat);
-  px(torsoX, torsoY, 2, 8, s.coatDark);
-  px(torsoX + 8, torsoY, 2, 8, s.coatDark);
-  px(torsoX, torsoY + 6, 10, 2, s.coatDark);
+  // Natural tapered torso with curved shoulders & tattered hem
+  px(cx - 4, torsoTop, 9, 2, s.coat);
+  px(cx - 4, torsoTop + 2, 8, 5, s.coat);
+  px(cx - 3, torsoTop + 7, 7, 2, s.coatDark);
+  // Subtle directional shading (right/underside dark)
+  px(cx + 3, torsoTop + 1, 2, 6, s.coatDark);
+  px(cx - 4, torsoTop + 1, 1, 5, s.coatDark);
+  // Neck connecting head to torso
+  px(cx - 1 + lean, torsoTop - 1, 3, 2, s.skinDark);
 
-  // Outfit-specific iconic details (matching Zombie Pack!)
+  // Outfit-specific authentic details
   if (outfit === 'worker') {
-    px(torsoX + 2, torsoY, 1, 8, '#e3e8ee');
-    px(torsoX + 7, torsoY, 1, 8, '#e3e8ee');
-    px(torsoX, torsoY + 5, 10, 1, '#e3e8ee');
+    px(cx - 2, torsoTop, 1, 8, '#dce3e8');
+    px(cx + 2, torsoTop, 1, 8, '#dce3e8');
+    px(cx - 4, torsoTop + 5, 8, 1, '#dce3e8');
   } else if (outfit === 'businessman' && s.tie) {
-    px(torsoX + 3, torsoY, 4, 2, s.trim ?? '#e5e9f0');
-    px(torsoX + 4, torsoY + 1, 2, 6, s.tie);
-    px(torsoX + 1, torsoY + 4, 2, 2, blood);
+    px(cx - 1, torsoTop, 3, 2, s.trim ?? '#e0e3e8');
+    px(cx, torsoTop + 1, 1, 6, s.tie);
+    px(cx - 3, torsoTop + 4, 2, 2, blood);
   } else if (outfit === 'police') {
-    if (s.badge) px(torsoX + 6, torsoY + 2, 2, 2, s.badge);
-    px(torsoX + 2, torsoY, 2, 1, '#181c24');
-    px(torsoX, torsoY + 6, 10, 2, '#181c24');
-    px(torsoX + 4, torsoY + 6, 2, 2, '#c9d1df');
+    if (s.badge) px(cx + 1, torsoTop + 2, 2, 2, s.badge);
+    px(cx - 4, torsoTop + 6, 8, 1, '#161a24');
+    px(cx - 1, torsoTop + 6, 2, 1, '#b5bfd1');
   } else if (outfit === 'medic') {
-    px(torsoX + 3, torsoY, 4, 8, '#3f6e78');
-    px(torsoX + 4, torsoY + 1, 2, 4, blood);
-    px(torsoX + 2, torsoY + 5, 3, 2, blood);
+    px(cx - 1, torsoTop, 3, 7, '#3d636e');
+    px(cx, torsoTop + 2, 2, 3, blood);
+    px(cx - 2, torsoTop + 5, 2, 2, bloodBright);
   } else if (outfit === 'chef') {
-    px(torsoX + 2, torsoY + 2, 1, 1, '#2c303b');
-    px(torsoX + 7, torsoY + 2, 1, 1, '#2c303b');
-    px(torsoX + 4, torsoY + 3, 3, 3, blood);
+    px(cx - 2, torsoTop + 1, 5, 7, '#d4cfc5');
+    px(cx - 1, torsoTop + 3, 3, 3, blood);
   } else if (outfit === 'firefighter') {
-    px(torsoX, torsoY + 4, 10, 1, '#5e585a');
-    px(torsoX + 4, torsoY, 2, 8, '#232024');
+    px(cx - 4, torsoTop + 4, 8, 1, '#a8b559');
+    px(cx, torsoTop, 1, 7, '#222026');
   } else if (outfit === 'hazmat') {
-    px(torsoX + 4, torsoY, 2, 8, '#a6653c');
-    px(torsoX + 1, torsoY + 2, 2, 2, blood);
+    px(cx - 4, torsoTop + 4, 8, 1, '#d6dce0');
+    px(cx - 2, torsoTop + 2, 2, 2, blood);
   } else if (outfit === 'punk') {
-    px(torsoX + 1, torsoY + 2, 2, 2, '#ffd6ee');
-    px(torsoX + 7, torsoY + 2, 2, 2, '#ffd6ee');
-    px(torsoX + 2, torsoY + 4, 5, 2, blood);
+    px(cx - 2, torsoTop + 1, 4, 5, '#2b2429');
+    px(cx - 1, torsoTop + 3, 2, 2, blood);
   } else {
-    px(torsoX + 3, torsoY + 2, 3, 3, blood);
-    if (s.trim) px(torsoX + 1, torsoY + 6, 4, 1, s.trim);
+    px(cx - 1, torsoTop + 2, 2, 3, blood);
+    if (s.trim) px(cx - 3, torsoTop + 6, 4, 1, s.trim);
   }
 
-  // Front reaching zombie arm (grabbing forward!)
-  const reachLen = isRunner ? 5 : 4;
-  px(torsoX + 9, torsoY + 1 - armBob, reachLen + 1, 4, outline);
-  px(torsoX + 10, torsoY + 2 - armBob, reachLen - 2, 2, s.coat);
-  px(torsoX + 8 + reachLen, torsoY + 2 - armBob, 2, 2, s.visor ? '#1c2026' : s.skin);
-  px(torsoX + 9 + reachLen, torsoY + 2 - armBob, 1, 1, blood);
+  // Front reaching bent zombie arm with clawed hand
+  const reach = isRunner ? 4 : 3;
+  px(cx + 4, torsoTop + 1 - armBob, 2, 2, s.coat);
+  px(cx + 5, torsoTop + 2 - armBob, reach, 2, s.skin);
+  px(cx + 5 + reach, torsoTop + 2 - armBob, 1, 2, blood);
 
-  // Tall Expressive Zombie Head with visible face, brows, glowing eyes, open snarling jaw & blood!
-  px(headX - 1, headY - 1, 12, 10, outline);
-  px(headX, headY, 10, 8, s.skin);
-  px(headX, headY + 6, 10, 2, s.skinDark);
+  // Organic rounded zombie head with brow, sunken glowing eye, open jaw & blood
+  drawShadedEllipse(px, headX, headY, 4.1, 4.3, s.skin, s.skinDark);
+  // Subtle forehead highlight for 2D volume
+  px(headX - 2, headY - 3, 3, 1, s.skin);
+  // Deep sunken eyes
+  px(headX - 2, headY, 2, 1, '#1a1c1a');
+  px(headX + 1, headY, 2, 1, '#1a1c1a');
+  px(headX - 1, headY, 1, 1, s.eye);
+  px(headX + 2, headY, 1, 1, s.eye);
+  // Gaunt open jaw & teeth
+  px(headX - 1, headY + 2, 3, 2, '#381014');
+  px(headX, headY + 2, 1, 1, '#dfd9cc');
+  px(headX + 1, headY + 3, 2, 2, blood);
 
-  px(headX + 1, headY + 2, 3, 1, '#262b24');
-  px(headX + 6, headY + 2, 3, 1, '#262b24');
-  px(headX + 2, headY + 3, 2, 2, '#181c18');
-  px(headX + 6, headY + 3, 2, 2, '#181c18');
-  px(headX + 3, headY + 3, 1, 1, s.eye);
-  px(headX + 7, headY + 3, 1, 1, s.eye);
-  px(headX + 3, headY + 6, 5, 2, '#3b1114');
-  px(headX + 4, headY + 6, 1, 1, '#e8e2d5');
-  px(headX + 6, headY + 6, 1, 1, '#e8e2d5');
-  px(headX + 5, headY + 7, 2, 2, blood);
-
+  // Natural hair or fitted headgear
   if (s.hat) {
-    px(headX - 1, headY - 2, 12, 4, outline);
-    px(headX, headY - 1, 10, 2, s.hat);
-    px(headX, headY + 1, 11, 1, s.hatDark ?? s.hat);
-    if (s.hatAccent) px(headX + 4, headY - 1, 2, 2, s.hatAccent);
+    px(headX - 4, headY - 4, 9, 2, s.hat);
+    px(headX - 4, headY - 2, 10, 1, s.hatDark ?? s.hat);
+    if (s.hatAccent) px(headX + 1, headY - 4, 2, 2, s.hatAccent);
   } else {
-    px(headX - 1, headY - 1, 12, 2, outline);
-    px(headX, headY, 10, 2, s.hair);
+    px(headX - 4, headY - 4, 8, 2, s.hair);
+    px(headX - 4, headY - 2, 2, 3, s.hair);
+    px(headX + 3, headY - 3, 1, 2, s.hair);
   }
 
-  return c;
+  return finalizeSpriteOutline(c, '#15101b', flash);
 }
 
 function buildFourFrameVariantPair(f1: string[], f2: string[], pal: Record<string, string>): SpritePair {

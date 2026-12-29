@@ -15,7 +15,7 @@ export const DECAL_W = Math.round(CHUNK_W * DECAL_SCALE);
 export const DECAL_H = Math.round(CHUNK_H * DECAL_SCALE);
 
 const MAX_CHUNK_CANVASES = 12;
-const MAX_DECAL_CANVASES = 16;
+const MAX_DECAL_CANVASES = 36;
 
 export interface ChunkLampNode extends LampNode {
   id: string;
@@ -90,7 +90,7 @@ export interface ChunkLockerSpot {
   y: number;
   w: number;
   h: number;
-  kind: 'locker' | 'shelf';
+  kind: 'locker' | 'shelf' | 'rubble';
 }
 
 export interface ChunkData {
@@ -148,13 +148,15 @@ function seededRand(seed: number): () => number {
  * Creates large, far-apart, randomized biome zones every run so players travel across
  * broad stretches of Town Square, Cemetery, Subway, and Rooftop seamlessly.
  */
-export function getChunkBiome(worldSeed: number, cx: number, cy: number): MapId {
+export function getChunkBiome(worldSeed: number, cx: number, cy: number, biasPool?: readonly MapId[]): MapId {
   const regionScale = 3; // ~3x3 chunks per biome region (3744x2400px!)
   const rx = Math.floor(cx / regionScale);
   const ry = Math.floor(cy / regionScale);
 
+  const pool: readonly MapId[] = biasPool && biasPool.length > 0 ? biasPool : BIOMES;
+
   let bestDist = Infinity;
-  let bestBiome: MapId = 'square';
+  let bestBiome: MapId = pool[0];
 
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -166,8 +168,18 @@ export function getChunkBiome(worldSeed: number, cx: number, cy: number): MapId 
       const dist = (cx + 0.5 - px) * (cx + 0.5 - px) + (cy + 0.5 - py) * (cy + 0.5 - py);
       if (dist < bestDist) {
         bestDist = dist;
-        const bi = ((h >>> 16) + Math.abs(nrx * 3 + nry * 5)) % BIOMES.length;
-        bestBiome = BIOMES[bi];
+        if (biasPool && biasPool.length > 0) {
+          // Strictly stay inside the regional pool and weight primaryBiome (index 0) ~60%
+          if (biasPool.length === 1 || (h & 0x7) < 5) {
+            bestBiome = biasPool[0];
+          } else {
+            const secIdx = 1 + (((h >>> 16) + Math.abs(nrx * 3 + nry * 5)) % (biasPool.length - 1));
+            bestBiome = biasPool[secIdx];
+          }
+        } else {
+          const bi = ((h >>> 16) + Math.abs(nrx * 3 + nry * 5)) % BIOMES.length;
+          bestBiome = BIOMES[bi];
+        }
       }
     }
   }
@@ -201,11 +213,11 @@ function rectsOverlap(
   return ax < bx + bw + pad && ax + aw > bx - pad && ay < by + bh + pad && ay + ah > by - pad;
 }
 
-export function generateChunkData(worldSeed: number, cx: number, cy: number): ChunkData {
+export function generateChunkData(worldSeed: number, cx: number, cy: number, biasPool?: readonly MapId[]): ChunkData {
   const key = getChunkKey(cx, cy);
   const originX = cx * CHUNK_W;
   const originY = cy * CHUNK_H;
-  const biome = getChunkBiome(worldSeed, cx, cy);
+  const biome = getChunkBiome(worldSeed, cx, cy, biasPool);
   const seed = hash2i(worldSeed, cx, cy);
   const rand = seededRand(seed);
 
@@ -248,6 +260,10 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
   ];
 
   const pushInteriorLockers = (ix: number, iy: number, iw: number, baseId: string) => {
+    const rollContainerKind = (): ChunkLockerSpot['kind'] => {
+      const roll = rand();
+      return roll < 0.24 ? 'rubble' : roll < 0.61 ? 'locker' : 'shelf';
+    };
     const count = iw >= 140 ? 2 : 1;
     if (count === 2) {
       lockerSpots.push({
@@ -256,7 +272,7 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
         y: originY + iy + 24,
         w: 28,
         h: 16,
-        kind: rand() < 0.55 ? 'locker' : 'shelf',
+        kind: rollContainerKind(),
       });
       lockerSpots.push({
         id: `${baseId}:lk1`,
@@ -264,7 +280,7 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
         y: originY + iy + 24,
         w: 28,
         h: 16,
-        kind: rand() < 0.55 ? 'shelf' : 'locker',
+        kind: rollContainerKind(),
       });
     } else {
       lockerSpots.push({
@@ -273,12 +289,13 @@ export function generateChunkData(worldSeed: number, cx: number, cy: number): Ch
         y: originY + iy + 24,
         w: 28,
         h: 16,
-        kind: rand() < 0.5 ? 'locker' : 'shelf',
+        kind: rollContainerKind(),
       });
     }
   };
 
-  const hasFountain = biome === 'square' && isHomeChunk && rand() < 0.0; // keep open lot clean like Image 2!
+  // Spawn central stone fountain on non-home square chunks so the opening lot stays unobstructed
+  const hasFountain = biome === 'square' && !isHomeChunk && rand() < 0.35;
   const hasSubwayTrack = biome === 'subway';
 
   // Helper to check collision against existing local obstacles
@@ -1159,7 +1176,11 @@ function drawChunkBordersAndBridges(
   }
 }
 
-export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasElement {
+export function getChunkCanvas(
+  worldSeed: number,
+  chunk: ChunkData,
+  biasPool?: readonly MapId[]
+): HTMLCanvasElement {
   const cacheKey = `${worldSeed}:${chunk.key}`;
   const existing = chunkCanvasCache.get(cacheKey);
   if (existing) {
@@ -1176,10 +1197,10 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
   const rand = seededRand(hash2i(worldSeed + 4242, chunk.cx, chunk.cy));
 
   const neighborBiomes = {
-    n: getChunkBiome(worldSeed, chunk.cx, chunk.cy - 1),
-    s: getChunkBiome(worldSeed, chunk.cx, chunk.cy + 1),
-    w: getChunkBiome(worldSeed, chunk.cx - 1, chunk.cy),
-    e: getChunkBiome(worldSeed, chunk.cx + 1, chunk.cy),
+    n: getChunkBiome(worldSeed, chunk.cx, chunk.cy - 1, biasPool),
+    s: getChunkBiome(worldSeed, chunk.cx, chunk.cy + 1, biasPool),
+    w: getChunkBiome(worldSeed, chunk.cx - 1, chunk.cy, biasPool),
+    e: getChunkBiome(worldSeed, chunk.cx + 1, chunk.cy, biasPool),
   };
 
   // Image 2 Clean Muted Overcast Biome Ground Palettes!
@@ -1648,6 +1669,68 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
     }
   }
 
+  // Non-blocking regional Filipino landmarks & street dressing (clear sightlines & zombie routes)
+  const localRand = seededRand(hash2i(1337, chunk.cx + 11, chunk.cy - 7));
+  if (chunk.biome === 'square') {
+    // Luzon Barangay Duskward: estero drainage grate, "100% Flood-Free" blue tarp, monoblock chair & tsinelas
+    const gx = 200 + Math.floor(localRand() * 140);
+    const gy = CHUNK_H - 132;
+    ctx.fillStyle = '#1a2026';
+    ctx.fillRect(gx, gy, 54, 18);
+    ctx.fillStyle = '#38424d';
+    for (let sx = 4; sx < 50; sx += 8) ctx.fillRect(gx + sx, gy + 2, 4, 14);
+    // Blue flood-control tarp
+    ctx.fillStyle = '#24588a';
+    ctx.fillRect(gx + 58, gy + 2, 26, 12);
+    ctx.fillStyle = '#dce8f5';
+    ctx.fillRect(gx + 61, gy + 5, 20, 2);
+    // Overturned white monoblock chair + worn tsinelas
+    ctx.fillStyle = '#dcdcd4';
+    ctx.fillRect(gx - 26, gy + 4, 10, 8);
+    ctx.fillStyle = '#a8a89f';
+    ctx.fillRect(gx - 26, gy + 11, 10, 3);
+    ctx.fillStyle = '#3675a8';
+    ctx.fillRect(gx - 12, gy + 10, 4, 2);
+    // Covered-court center paint lines hint
+    if (localRand() < 0.55) {
+      ctx.strokeStyle = 'rgba(220, 212, 185, 0.22)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(CHUNK_W / 2 - 96, CHUNK_H / 2 - 58, 192, 116);
+    }
+  } else if (chunk.biome === 'rooftop') {
+    // Visayas Port / Landing: weathered pier planks, seawall bollards & blue fish-market tarp
+    ctx.fillStyle = '#3c464f';
+    ctx.fillRect(40, CHUNK_H - 58, CHUNK_W - 80, 14);
+    ctx.fillStyle = '#5c4d3c';
+    for (let px = 64; px < CHUNK_W - 96; px += 28) {
+      ctx.fillRect(px, CHUNK_H - 56, 22, 10);
+    }
+    // Seawall mooring bollards
+    for (let bx = 90; bx < CHUNK_W - 100; bx += 220) {
+      ctx.fillStyle = '#23282e';
+      ctx.fillRect(bx, CHUNK_H - 64, 10, 10);
+      ctx.fillStyle = '#c9a24b';
+      ctx.fillRect(bx + 2, CHUNK_H - 62, 6, 3);
+    }
+    // Fish-market / icehouse tarp accent
+    ctx.fillStyle = '#2a6f7a';
+    ctx.fillRect(110, 62, 64, 18);
+    ctx.fillStyle = 'rgba(225, 240, 245, 0.45)';
+    ctx.fillRect(114, 66, 56, 3);
+  } else if (chunk.biome === 'cemetery') {
+    // Mindanao Delta Station: evacuation center stencil & water tower base ring
+    ctx.fillStyle = 'rgba(218, 224, 214, 0.16)';
+    ctx.fillRect(CHUNK_W / 2 - 52, CHUNK_H / 2 - 12, 104, 24);
+    ctx.strokeStyle = 'rgba(130, 175, 165, 0.25)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(CHUNK_W / 2 + 170, 140, 34, 0, Math.PI * 2);
+    ctx.stroke();
+    // Delta dike edge strip
+    ctx.fillStyle = '#33403c';
+    ctx.fillRect(36, 44, CHUNK_W - 72, 10);
+  }
+
   // Draw lush layered trees last so canopies overlap ground decor cleanly
   for (const d of chunk.decor) {
     if (d.kind === 'tree_sm' || d.kind === 'tree_md' || d.kind === 'tree_lg') {
@@ -1666,11 +1749,16 @@ export function getChunkCanvas(worldSeed: number, chunk: ChunkData): HTMLCanvasE
 
 // ---- Per-Chunk Lightweight Decal Canvas Cache (infinite gore/scorch/splatter!) ----
 
-export function getChunkDecalCanvas(key: string, createIfMissing = true): HTMLCanvasElement | null {
-  const existing = decalCanvasCache.get(key);
+export function getChunkDecalCanvas(
+  key: string,
+  createIfMissing = true,
+  worldSeed = 0
+): HTMLCanvasElement | null {
+  const cacheKey = worldSeed ? `${worldSeed}:${key}` : key;
+  const existing = decalCanvasCache.get(cacheKey);
   if (existing) {
-    decalCanvasCache.delete(key);
-    decalCanvasCache.set(key, existing);
+    decalCanvasCache.delete(cacheKey);
+    decalCanvasCache.set(cacheKey, existing);
     return existing;
   }
   if (!createIfMissing) return null;
@@ -1680,7 +1768,7 @@ export function getChunkDecalCanvas(key: string, createIfMissing = true): HTMLCa
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   ctx.setTransform(DECAL_SCALE, 0, 0, DECAL_SCALE, 0, 0);
-  decalCanvasCache.set(key, c);
+  decalCanvasCache.set(cacheKey, c);
   if (decalCanvasCache.size > MAX_DECAL_CANVASES) {
     const oldest = decalCanvasCache.keys().next().value;
     if (oldest) decalCanvasCache.delete(oldest);

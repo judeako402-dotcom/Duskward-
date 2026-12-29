@@ -1,5 +1,14 @@
 import { gameAudio } from './audio';
 import {
+  DamageQueue,
+  FixedTimestepClock,
+  FlowField,
+  PriorityEventQueue,
+  SpatialHashGrid,
+  sampleWaveIntensity,
+  swapAndPop,
+} from './sim';
+import {
   CHUNK_H,
   CHUNK_W,
   CHUNK_WALL_T,
@@ -15,6 +24,7 @@ import {
 } from './chunks';
 import { ACHIEVEMENT_MAP } from './codex';
 import { MAP_DEFS } from './maps';
+import { REGION_BIOME_POOLS, REGION_PROFILES, type RegionId } from './regions';
 import { getWaveMutation, SURVIVOR_CLASS_MAP, SURVIVOR_SKIN_MAP } from './meta';
 import {
   ARENA_H,
@@ -94,7 +104,7 @@ interface WeaponSlotState {
 interface LootContainer {
   id: string;
   chunkKey: string;
-  kind: 'locker' | 'shelf';
+  kind: 'locker' | 'shelf' | 'rubble';
   x: number;
   y: number;
   w: number;
@@ -720,6 +730,7 @@ export class DuskwardEngine {
 
   // Infinite randomized chunk world state
   private worldSeed = Math.floor(Math.random() * 1_000_000_000);
+  private currentRegion: RegionId = 'luzon_purok';
   private loadedChunks = new Map<string, ChunkData>();
   private loadedSolidRects: RectObstacle[] = [];
   private loadedLamps: ChunkLampNode[] = [];
@@ -760,6 +771,9 @@ export class DuskwardEngine {
   private banishedUpgradeKeys: string[] = [];
   private lootContainers: LootContainer[] = [];
   private openedLockerIds = new Set<string>();
+  private searchNoise: { x: number; y: number; timer: number } | null = null;
+  private heavyLockerNoteShown = false;
+  private distressCuePlayed = false;
   private crows: Crow[] = [];
   private roofAlphas = new Map<string, number>();
   private volatileBursts: VolatileBurst[] = [];
@@ -961,6 +975,13 @@ export class DuskwardEngine {
   private touchAimActive = false;
   private touchFiring = false;
   private gateWarnTimers = [0, 0, 0, 0];
+  private pausedFrameRendered = false;
+  private readonly fixedClock = new FixedTimestepClock();
+  private readonly enemyGrid = new SpatialHashGrid<Enemy>(64);
+  private readonly flowField = new FlowField(31, 31, 48);
+  private readonly damageQueue = new DamageQueue<Enemy>();
+  private readonly eventQueue = new PriorityEventQueue();
+  private particleCursor = 0;
 
   constructor(canvas: HTMLCanvasElement, onHudUpdate: (snap: HudSnapshot) => void) {
     this.canvas = canvas;
@@ -973,13 +994,14 @@ export class DuskwardEngine {
     this.lightCtx = this.lightCanvas.getContext('2d')!;
 
     this.onHudUpdate = onHudUpdate;
-    this.mapId = getChunkBiome(this.worldSeed, 0, 0);
+    this.mapId = getChunkBiome(this.worldSeed, 0, 0, REGION_BIOME_POOLS[this.currentRegion]);
     this.lastBiome = this.mapId;
     this.ensureChunksAround(CHUNK_W / 2, CHUNK_H / 2, false);
     this.player = this.createInitialPlayer();
 
     this.initAmbientLeaves();
     this.initWeather();
+    this.resetWorldEffects();
     this.initTitleSilhouettes();
     gameAudio.setMapAmbience(this.mapId);
     this.bindEvents();
@@ -993,6 +1015,7 @@ export class DuskwardEngine {
     saveSelectedMap(mapId);
     this.initAmbientLeaves();
     this.initWeather();
+    this.resetWorldEffects();
     this.initTitleSilhouettes();
     gameAudio.setMapAmbience(mapId);
     this.emitHud(true);
@@ -1093,6 +1116,16 @@ export class DuskwardEngine {
     return false;
   }
 
+  setInteractHeld(held: boolean): void {
+    if (this.state !== 'PLAYING') return;
+    if (held) {
+      if (!this.heldKeys.has('KeyE')) this.tryInteractNearestLandmark();
+      this.heldKeys.add('KeyE');
+    } else {
+      this.heldKeys.delete('KeyE');
+    }
+  }
+
   private ensureChunksAround(wx: number, wy: number, populateEntities = true): void {
     const { cx, cy } = worldToChunkCoords(wx, wy);
     const centerKey = getChunkKey(cx, cy);
@@ -1111,7 +1144,7 @@ export class DuskwardEngine {
         neededKeys.add(key);
         let data = this.loadedChunks.get(key);
         if (!data) {
-          data = generateChunkData(this.worldSeed, ncx, ncy);
+          data = generateChunkData(this.worldSeed, ncx, ncy, REGION_BIOME_POOLS[this.currentRegion]);
           this.loadedChunks.set(key, data);
           changed = true;
         }
@@ -1236,18 +1269,14 @@ export class DuskwardEngine {
       this.spawnRoamingZombiesForChunk(chunk);
     }
 
-    // Scatter scavenge weapons & finite ammo inside open building interiors (scarcer firearms!)
+    // Keep loose supplies visible; firearms are tucked into searchable containers.
     if (this.state === 'PLAYING' && !this.lootedChunkKeys.has(chunk.key)) {
       this.lootedChunkKeys.add(chunk.key);
       for (const iz of chunk.interiorZones) {
         if (Math.random() < 0.62) {
           const wx = iz.x + 26 + Math.random() * Math.max(12, iz.w - 52);
           const wy = iz.y + 34 + Math.random() * Math.max(12, iz.h - 48);
-          if (Math.random() < 0.24) {
-            this.spawnPickup(wx, wy, 'weapon_drop', pickScavengeWeaponId(this.wave));
-          } else {
-            this.spawnPickup(wx, wy, 'ammo');
-          }
+          this.spawnPickup(wx, wy, Math.random() < 0.72 ? 'ammo' : 'medkit');
         }
       }
       const extraDrops = 2 + Math.floor(Math.random() * 2);
@@ -1256,11 +1285,7 @@ export class DuskwardEngine {
           const lx = chunk.originX + 90 + Math.random() * (CHUNK_W - 180);
           const ly = chunk.originY + 90 + Math.random() * (CHUNK_H - 180);
           if (chunk.obstacles.some((o) => lx > o.x - 18 && lx < o.x + o.w + 18 && ly > o.y - 18 && ly < o.y + o.h + 18)) continue;
-          if (li === 0 && Math.random() < 0.26) {
-            this.spawnPickup(lx, ly, 'weapon_drop', pickScavengeWeaponId(this.wave));
-          } else {
-            this.spawnPickup(lx, ly, Math.random() < 0.72 ? 'ammo' : 'medkit');
-          }
+          this.spawnPickup(lx, ly, Math.random() < 0.72 ? 'ammo' : 'medkit');
           break;
         }
       }
@@ -1610,7 +1635,12 @@ export class DuskwardEngine {
   private pickRandomWorldSpawn(): { x: number; y: number; biome: MapId } {
     const startCx = Math.floor(Math.random() * 3) - 1;
     const startCy = Math.floor(Math.random() * 3) - 1;
-    const biome = getChunkBiome(this.worldSeed, startCx, startCy);
+    const biome = getChunkBiome(
+      this.worldSeed,
+      startCx,
+      startCy,
+      REGION_BIOME_POOLS[this.currentRegion]
+    );
     const originX = startCx * CHUNK_W;
     const originY = startCy * CHUNK_H;
     this.lastPlayerChunkKey = '';
@@ -1728,11 +1758,22 @@ export class DuskwardEngine {
   start(): void {
     if (this.rafId !== null) return;
     this.lastTimestamp = performance.now();
+    this.fixedClock.reset(this.lastTimestamp);
     const tick = (now: number) => {
-      const rawDt = (now - this.lastTimestamp) / 1000;
+      if (this.state === 'PAUSED') {
+        if (!this.pausedFrameRendered) {
+          this.render();
+          this.pausedFrameRendered = true;
+        }
+        this.lastTimestamp = now;
+        this.rafId = requestAnimationFrame(tick);
+        return;
+      }
+      this.pausedFrameRendered = false;
+      this.fixedClock.advance(now, (dt) => {
+        this.update(dt);
+      });
       this.lastTimestamp = now;
-      const dt = Math.min(Math.max(rawDt, 0), 0.05);
-      this.update(dt);
       this.render();
       this.rafId = requestAnimationFrame(tick);
     };
@@ -1744,6 +1785,9 @@ export class DuskwardEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    saveCodex(this.codexStats);
+    this.damageQueue.clear();
+    gameAudio.cancelVoice();
     this.unbindEvents();
   }
 
@@ -1791,6 +1835,7 @@ export class DuskwardEngine {
     this.lightningBolt = null;
 
     // Fresh randomized infinite world seed every run!
+    this.currentRegion = 'luzon_purok';
     this.worldSeed = Math.floor(Math.random() * 1_000_000_000);
     clearChunkCaches();
     this.loadedChunks.clear();
@@ -1899,6 +1944,9 @@ export class DuskwardEngine {
     this.banishedUpgradeKeys = [];
     this.lootContainers = [];
     this.openedLockerIds.clear();
+    this.searchNoise = null;
+    this.heavyLockerNoteShown = false;
+    this.distressCuePlayed = false;
     this.crows = [];
     this.roofAlphas.clear();
     this.volatileBursts = [];
@@ -1916,6 +1964,7 @@ export class DuskwardEngine {
     this.windowPlankStates.clear();
     this.workbenchUses.clear();
     this.initWeather();
+    this.resetWorldEffects();
 
     const played = recordPlayedMap(this.mapId);
     if (played.length >= 4) {
@@ -1967,6 +2016,7 @@ export class DuskwardEngine {
     this.worldSeed = Math.floor(Math.random() * 1_000_000_000);
     clearChunkCaches();
     this.meleeId = 'knife';
+    this.currentRegion = 'luzon_purok';
     this.roamingChunkKeys.clear();
     this.discoveredChunks.clear();
     this.alarmCars = [];
@@ -1980,6 +2030,9 @@ export class DuskwardEngine {
     this.banishedUpgradeKeys = [];
     this.lootContainers = [];
     this.openedLockerIds.clear();
+    this.searchNoise = null;
+    this.heavyLockerNoteShown = false;
+    this.distressCuePlayed = false;
     this.crows = [];
     this.roofAlphas.clear();
     this.volatileBursts = [];
@@ -1998,7 +2051,8 @@ export class DuskwardEngine {
     this.workbenchUses.clear();
     this.loadedChunks.clear();
     this.lastPlayerChunkKey = '';
-    this.mapId = getChunkBiome(this.worldSeed, 0, 0);
+    this.resetWorldEffects();
+    this.mapId = getChunkBiome(this.worldSeed, 0, 0, REGION_BIOME_POOLS[this.currentRegion]);
     this.lastBiome = this.mapId;
     this.ensureChunksAround(CHUNK_W / 2, CHUNK_H / 2, false);
     this.initAmbientLeaves();
@@ -2014,16 +2068,138 @@ export class DuskwardEngine {
 
   togglePause(): void {
     if (this.state === 'PLAYING') {
+      this.setPaused(true);
+    } else if (this.state === 'PAUSED') {
+      this.setPaused(false);
+    }
+  }
+
+  setPaused(paused: boolean): void {
+    if (paused && this.state === 'PLAYING') {
       this.state = 'PAUSED';
       this.heldKeys.clear();
       this.mouseDown = false;
       this.touchFiring = false;
       gameAudio.setBossTension(false);
       this.emitHud(true);
-    } else if (this.state === 'PAUSED') {
+    } else if (!paused && this.state === 'PAUSED') {
       this.state = 'PLAYING';
+      this.pausedFrameRendered = false;
       this.emitHud(true);
     }
+  }
+
+  /**
+   * Transitions the live world into a new regional campaign stop while keeping
+   * the player's weapons, ammo, perks, relics, score, and wave progress intact.
+   */
+  private resetRegionalWorldState(): void {
+    this.loadedChunks.clear();
+    this.loadedSolidRects = [];
+    this.loadedLamps = [];
+    this.lastPlayerChunkKey = '';
+    this.spawnedChunkKeys.clear();
+    this.roamingChunkKeys.clear();
+    this.discoveredChunks.clear();
+    this.brokenLampIds.clear();
+    this.openedStashIds.clear();
+    this.destroyedBarricadeIds.clear();
+    this.lootedChunkKeys.clear();
+    this.rescuedSurvivorIds.clear();
+
+    this.enemies = [];
+    this.props = [];
+    this.projectiles = [];
+    this.molotovsThrown = [];
+    this.firePools = [];
+    this.acidGlobs = [];
+    this.acidPools = [];
+    this.particles = [];
+    this.gibs = [];
+    this.shells = [];
+    this.rings = [];
+    this.floats = [];
+    this.pickups = [];
+    this.ghosts = [];
+    this.hitIndicators = [];
+    this.turrets = [];
+    this.mines = [];
+    this.supplyDrops = [];
+
+    this.barricades = [];
+    this.graveHands = [];
+    this.stashes = [];
+    this.strandedSurvivors = [];
+    this.alarmCars = [];
+    this.explodedCarIds.clear();
+    this.puddles = [];
+    this.decoyFlares = [];
+    this.holdouts = [];
+    this.completedHoldoutIds.clear();
+    this.swayTrees = [];
+    this.lootContainers = [];
+    this.openedLockerIds.clear();
+    this.searchNoise = null;
+    this.heavyLockerNoteShown = false;
+    this.distressCuePlayed = false;
+    this.crows = [];
+    this.roofAlphas.clear();
+    this.volatileBursts = [];
+    this.revealCaches = [];
+    this.oilSlicks = [];
+    this.vendingMachines = [];
+    this.poppedVendingIds.clear();
+    this.boardedWindows = [];
+    this.breakerBoxes = [];
+    this.workbenches = [];
+    this.escapeGrates = [];
+    this.windowPlankStates.clear();
+    this.workbenchUses.clear();
+    this.worldMapOpen = false;
+  }
+
+  private applyCrossingHullPenalty(hullPenalty: number): void {
+    const damage = Math.round(hullPenalty);
+    if (!Number.isFinite(damage) || damage <= 0) return;
+    this.player.hp = Math.max(1, this.player.hp - damage);
+    this.player.hitFlash = Math.max(this.player.hitFlash, 0.2);
+  }
+
+  applyCrossingAbortPenalty(hullPenalty: number): void {
+    this.applyCrossingHullPenalty(hullPenalty);
+    this.emitHud(true);
+  }
+
+  travelToRegion(regionId: RegionId, hullPenalty = 0): void {
+    const profile = REGION_PROFILES[regionId];
+    this.currentRegion = regionId;
+    this.worldSeed = (this.worldSeed + (regionId === 'visayas_port' ? 7919 : 15485863)) >>> 0;
+    clearChunkCaches();
+    this.resetRegionalWorldState();
+    this.applyCrossingHullPenalty(hullPenalty);
+    const { cx, cy } = worldToChunkCoords(this.player.x, this.player.y);
+    this.mapId = getChunkBiome(
+      this.worldSeed,
+      cx,
+      cy,
+      REGION_BIOME_POOLS[this.currentRegion]
+    );
+    this.lastBiome = this.mapId;
+    this.initAmbientLeaves();
+    this.initWeather();
+    this.resetWorldEffects();
+    this.ensureChunksAround(this.player.x, this.player.y, true);
+    for (const c of this.loadedChunks.values()) {
+      this.populateChunkEntities(c);
+      this.spawnRoamingZombiesForChunk(c);
+    }
+    this.state = 'PLAYING';
+    this.pausedFrameRendered = false;
+    gameAudio.setMapAmbience(this.mapId);
+    const arriveLine = `Nakarating sa ${profile.name}. Mag-ingat kayo.`;
+    gameAudio.playTagalogLine(arriveLine, 'radio', 'fil-PH', 3);
+    this.showMapEvent(`ARRIVED: ${profile.name.toUpperCase()}`, 3.4, 3);
+    this.emitHud(true);
   }
 
   refreshBestScore(): void {
@@ -2722,6 +2898,14 @@ export class DuskwardEngine {
                 : 'boss_reaper';
       gameAudio.playBossWarn();
       this.waveBannerText = `WAVE ${wave} · ${getBossLabel(bossKind).toUpperCase()}`;
+      const bossLine = gameAudio.pickTagalogLine('boss', [
+        'Hala, may malaki! Maghanda kayo!',
+        'Nandiyan na yung malaking bulok! Iwas muna!',
+        'Ingat! Mabigat yan, ’wag palapit!',
+      ]);
+      if (gameAudio.playTagalogLine(bossLine, 'survivor', 'fil-PH', 3)) {
+        this.showMapEvent(`SURVIVOR: ${bossLine.toUpperCase()}`, 2.6);
+      }
     } else {
       this.waveBannerText = `WAVE ${wave}`;
     }
@@ -2739,8 +2923,12 @@ export class DuskwardEngine {
       this.triggerBloodMoon(22);
     }
 
-    // Wave 1 smooth onboarding: clear sightline weapon, emergency ammo & breakable crate nearby
+    // Wave 1 onboarding: searchable rubble and a breakable crate near the unarmed spawn.
     if (wave === 1) {
+      const megaphoneLine =
+        'Paalala sa mga residente: manatiling kalmado. Walang emergency sa barangay.';
+      gameAudio.playTagalogLine(megaphoneLine, 'radio', 'fil-PH', 3);
+      this.showMapEvent('MEGAPHONE: MANATILING KALMADO. WALANG EMERGENCY.', 3.4);
       const pCoords = worldToChunkCoords(this.player.x, this.player.y);
       const pChunk = this.loadedChunks.get(getChunkKey(pCoords.cx, pCoords.cy));
       if (pChunk) {
@@ -2760,11 +2948,22 @@ export class DuskwardEngine {
           return false;
         };
 
-        // 1. Guaranteed clear-sightline starter firearm (pistol or shotgun) + nearby ammo
-        const openerId: WeaponId = Math.random() < 0.65 ? 'pistol' : 'shotgun';
-        tryPlaceNear(92, -18, (x, y) => this.spawnPickup(x, y, 'weapon_drop', openerId, undefined, 'common'));
-        tryPlaceNear(126, 26, (x, y) => this.spawnPickup(x, y, 'ammo'));
-        // 2. One obvious breakable crate in sightline to teach push/break scavenging naturally
+        // A guaranteed nearby rubble pile teaches the held-search interaction without granting a free gun.
+        tryPlaceNear(92, -18, (x, y) => {
+          this.lootContainers.push({
+            id: `opening_rubble_${this.worldSeed}`,
+            chunkKey: pChunk.key,
+            kind: 'rubble',
+            x,
+            y,
+            w: 28,
+            h: 16,
+            opened: false,
+            progress: 0,
+            hitFlash: 0,
+          });
+        });
+        // One obvious breakable crate in sightline teaches push/break scavenging naturally.
         tryPlaceNear(-86, -34, (x, y) => {
           this.props.push({
             id: this.nextPropId++,
@@ -2778,25 +2977,6 @@ export class DuskwardEngine {
           });
         });
 
-        // 3. Plus 1 optional extra firearm & 1 ammo tucked in the opening block
-        const startWeapons: WeaponId[] = ['pistol', 'smg', 'shotgun'];
-        for (let tries = 0; tries < 14; tries++) {
-          const lx = this.player.x + (Math.random() - 0.5) * 420;
-          const ly = this.player.y + (Math.random() - 0.5) * 320;
-          if (Math.hypot(lx - this.player.x, ly - this.player.y) < 130) continue;
-          if (!isClear(lx, ly)) continue;
-          const wId = startWeapons[Math.floor(Math.random() * startWeapons.length)];
-          this.spawnPickup(lx, ly, 'weapon_drop', wId);
-          break;
-        }
-        for (let tries = 0; tries < 14; tries++) {
-          const lx = this.player.x + (Math.random() - 0.5) * 420;
-          const ly = this.player.y + (Math.random() - 0.5) * 320;
-          if (Math.hypot(lx - this.player.x, ly - this.player.y) < 110) continue;
-          if (!isClear(lx, ly)) continue;
-          this.spawnPickup(lx, ly, 'ammo');
-          break;
-        }
       }
     }
 
@@ -3259,7 +3439,22 @@ export class DuskwardEngine {
             nearest = e;
           }
         }
-        if (nearest) gameAudio.playZombieGroan(nearest.kind);
+        if (nearest) {
+          if (bestD < 225 && Math.random() < 0.13) {
+            const infectedLine = gameAudio.pickTagalogLine('infected', [
+              'Kainin kitaaa…',
+              'Amoy sariwa…',
+              'Dito ka na…',
+              'Gutoooom…',
+              '’Wag kang tumakbo…',
+            ]);
+            if (gameAudio.playTagalogLine(infectedLine, 'infected', 'fil-PH', 1)) {
+              this.showMapEvent(`INFECTED: ${infectedLine.toUpperCase()}`, 2.2);
+            }
+          } else {
+            gameAudio.playZombieGroan(nearest.kind);
+          }
+        }
       }
     }
 
@@ -3308,6 +3503,14 @@ export class DuskwardEngine {
     this.updateAcidGlobsAndPools(dt);
     this.updatePickups(dt);
     this.updateParticles(dt);
+    // Deferred hit resolution: apply queued AoE/hazard/melee damage after entity loops
+    this.damageQueue.drain((ev) => {
+      if (this.enemies.indexOf(ev.target) === -1) return;
+      const kb = Math.hypot(ev.knockbackX, ev.knockbackY);
+      const nx = kb > 0 ? ev.knockbackX / kb : 0;
+      const ny = kb > 0 ? ev.knockbackY / kb : 0;
+      this.damageEnemy(ev.target, ev.amount, nx, ny, kb, ev.source === 'heavy');
+    });
     this.updateGibs(dt);
     this.updateShells(dt);
     this.updateRings(dt);
@@ -3352,6 +3555,14 @@ export class DuskwardEngine {
         this.waveMutationTier = nextTier;
         gameAudio.playBossWarn();
         this.showMapEvent(`Zombies Mutating · Tier ${nextTier}`);
+        if (nextTier === 1) {
+          gameAudio.playTagalogLine(
+            'Hindi sila bumabagal. Lalong lumalala yung bulok.',
+            'radio',
+            'fil-PH',
+            3
+          );
+        }
         this.supplyDropTimer = Math.min(this.supplyDropTimer, 2.8);
         this.fogSurgeCooldown = Math.min(this.fogSurgeCooldown, 2.5);
         this.bloodMoonCooldown = Math.min(this.bloodMoonCooldown, 6.0);
@@ -3483,7 +3694,8 @@ export class DuskwardEngine {
     }
 
     let hitCount = 0;
-    for (const e of [...this.enemies]) {
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
       const dx = e.x - p.x;
       const dy = e.y - p.y;
       const d = Math.hypot(dx, dy);
@@ -3522,7 +3734,8 @@ export class DuskwardEngine {
       if (!unarmed && this.meleeId === 'chainsaw') {
         this.spawnBurst(e.x, e.y, 7, '#ffd166', 180, 0.22, 2);
       }
-      this.damageEnemy(e, baseDmg, nx, ny, unarmed ? 295 : mDef.knockback, !unarmed);
+      const kbForce = unarmed ? 295 : mDef.knockback;
+      this.damageQueue.enqueue(e, baseDmg, nx * kbForce, ny * kbForce, !unarmed ? 'heavy' : 'light');
       // Small tactile dust puff at impact point on bare-handed push
       if (unarmed) {
         this.spawnBurst(e.x - nx * 6, e.y - ny * 6, 4, '#fff2cc', 110, 0.18, 2.2);
@@ -3559,11 +3772,6 @@ export class DuskwardEngine {
         st.hp -= baseDmg;
         st.hitFlash = 0.1;
         if (st.hp <= 0) this.openSecretStash(st);
-      }
-    }
-    for (const lc of this.lootContainers) {
-      if (!lc.opened && Math.hypot(lc.x + lc.w / 2 - p.x, lc.y + lc.h / 2 - p.y) < reach + 18) {
-        this.openLootContainer(lc);
       }
     }
     for (const vm of this.vendingMachines) {
@@ -3841,7 +4049,12 @@ export class DuskwardEngine {
     // Seamless biome detection as survivor travels between distant randomized regions
     if (this.state === 'PLAYING') {
       const { cx, cy } = worldToChunkCoords(this.player.x, this.player.y);
-      const currentBiome = getChunkBiome(this.worldSeed, cx, cy);
+      const currentBiome = getChunkBiome(
+        this.worldSeed,
+        cx,
+        cy,
+        REGION_BIOME_POOLS[this.currentRegion]
+      );
       if (currentBiome !== this.lastBiome) {
         this.lastBiome = currentBiome;
         this.mapId = currentBiome;
@@ -3982,7 +4195,8 @@ export class DuskwardEngine {
       if (dashPerk > 0) {
         const radius = 76 + dashPerk * 20;
         this.spawnRing(p.x, p.y, radius, '#5cd6c3', 0.28, 3);
-        for (const e of [...this.enemies]) {
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
           const dx = e.x - p.x;
           const dy = e.y - p.y;
           const dist = Math.hypot(dx, dy);
@@ -3990,7 +4204,7 @@ export class DuskwardEngine {
             const force = (300 + dashPerk * 80) * (isBossKind(e.kind) ? 0.2 : e.kind === 'brute' ? 0.55 : 1);
             e.vx += (dx / dist) * force;
             e.vy += (dy / dist) * force;
-            this.damageEnemy(e, 14 * dashPerk, dx / dist, dy / dist, 0, false);
+            this.damageQueue.enqueue(e, 14 * dashPerk, 0, 0, 'light');
           }
         }
       }
@@ -4269,7 +4483,8 @@ export class DuskwardEngine {
     if (this.waveQueue.length === 0) return;
     if (this.enemies.length >= 36) return;
     const next = this.waveQueue[0];
-    next.delay -= dt;
+    const intensity = sampleWaveIntensity(this.waveThreat, this.bloodMoonTimer > 0);
+    next.delay -= dt * intensity.spawnRateMultiplier;
     if (next.delay <= 0.45 && this.gateWarnTimers[next.gateIndex] < 0.2) {
       this.gateWarnTimers[next.gateIndex] = 0.25;
     }
@@ -4281,6 +4496,13 @@ export class DuskwardEngine {
 
   private updateEnemies(dt: number): void {
     const p = this.player;
+    // Rebuild broad-phase enemy spatial hash grid once per fixed tick
+    this.enemyGrid.clear();
+    for (let k = 0; k < this.enemies.length; k++) {
+      this.enemyGrid.insert(this.enemies[k]);
+    }
+    // Recompute coarse Dijkstra flow field around player every ~10 ticks (or cell change)
+    this.flowField.update(p.x, p.y, this.loadedSolidRects, 10, 12);
     const count = this.enemies.length;
 
     for (let i = count - 1; i >= 0; i--) {
@@ -4355,7 +4577,7 @@ export class DuskwardEngine {
       let targetX = p.x;
       let targetY = p.y;
       if (!isBossKind(e.kind)) {
-        let lureBest = 280;
+        let lureBest = Infinity;
         for (const fl of this.decoyFlares) {
           const fd = Math.hypot(fl.x - e.x, fl.y - e.y);
           if (fd < lureBest) {
@@ -4364,8 +4586,8 @@ export class DuskwardEngine {
             targetY = fl.y;
           }
         }
-        if (lureBest === 280) {
-          let carBest = 320;
+        if (!Number.isFinite(lureBest)) {
+          let carBest = Infinity;
           for (const car of this.alarmCars) {
             if (car.exploded || car.alarmTimer <= 0) continue;
             const cx = car.x + car.w / 2;
@@ -4375,6 +4597,13 @@ export class DuskwardEngine {
               carBest = cd;
               targetX = cx;
               targetY = cy;
+            }
+            if (!Number.isFinite(carBest) && this.searchNoise) {
+              const noiseDistance = Math.hypot(this.searchNoise.x - e.x, this.searchNoise.y - e.y);
+              if (noiseDistance < 390) {
+                targetX = this.searchNoise.x;
+                targetY = this.searchNoise.y;
+              }
             }
           }
         }
@@ -4471,8 +4700,10 @@ export class DuskwardEngine {
                 this.spawnBurst(ally.x, ally.y, 1, '#ff4d6d', 45, 0.22, 2);
               }
               if (ad < e.radius + ally.radius + 10 && e.mergeCount < 14) {
-                this.enemies.splice(j, 1);
+                const lastIdx = this.enemies.length - 1;
+                swapAndPop(this.enemies, j);
                 if (j < i) i -= 1;
+                else if (lastIdx === i) i = j;
                 e.mergeCount += 1;
                 e.mergeScale = Math.min(2.15, 1 + e.mergeCount * 0.1);
                 e.radius = Math.min(46, 24 + e.mergeCount * 1.9);
@@ -4610,6 +4841,17 @@ export class DuskwardEngine {
         let aiSpeedMult = bloodMoonMult * enrageMult * rallyMult * limpingMult * chillMult * stunMult * oilSlow;
         let steerX = dirX;
         let steerY = dirY;
+        // Route around buildings/obstacles via O(1) coarse Dijkstra flow field when mid-range
+        if (dist > 56 && !isBossKind(e.kind)) {
+          const flow = this.flowField.sample(e.x, e.y);
+          if (flow) {
+            steerX = flow.dx * 0.8 + dirX * 0.2;
+            steerY = flow.dy * 0.8 + dirY * 0.2;
+            const sLen = Math.hypot(steerX, steerY) || 1;
+            steerX /= sLen;
+            steerY /= sLen;
+          }
+        }
 
         if (!isBossKind(e.kind)) {
           if (e.trait === 'flanker' && dist > 64 && dist < 340) {
@@ -4633,12 +4875,11 @@ export class DuskwardEngine {
           desiredVy = -dirY * e.speed * 0.75 * bloodMoonMult;
         }
 
-        // Fast squared-distance separation steering
+        // Broad-phase SpatialHashGrid separation steering (near O(n) instead of O(n^2))
         let sepX = 0;
         let sepY = 0;
-        for (let j = 0; j < this.enemies.length; j++) {
-          if (i === j) continue;
-          const other = this.enemies[j];
+        this.enemyGrid.queryRadius(e.x, e.y, e.radius + 40, (other) => {
+          if (other === e) return;
           const sdx = e.x - other.x;
           const sdy = e.y - other.y;
           const minDist = e.radius + other.radius + 4;
@@ -4649,7 +4890,7 @@ export class DuskwardEngine {
             sepX += (sdx / d) * push * 115;
             sepY += (sdy / d) * push * 115;
           }
-        }
+        });
 
         e.vx += (desiredVx + sepX - e.vx) * Math.min(1, dt * 6.5);
         e.vy += (desiredVy + sepY - e.vy) * Math.min(1, dt * 6.5);
@@ -4731,7 +4972,7 @@ export class DuskwardEngine {
 
   private detonateBoomer(e: Enemy): void {
     const idx = this.enemies.indexOf(e);
-    if (idx !== -1) this.enemies.splice(idx, 1);
+    if (idx !== -1) swapAndPop(this.enemies, idx);
     this.kills += 1;
     this.addScore(e.scoreValue);
     this.runShards += this.computeShardGain(e.shardValue);
@@ -4881,31 +5122,6 @@ export class DuskwardEngine {
         }
       }
       if (hitStash && b.pierceLeft <= 0) {
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-
-      // Lootable Lockers & Shelves inside open interiors (shoot to pop open!)
-      let hitLocker = false;
-      for (const lc of this.lootContainers) {
-        if (lc.opened) continue;
-        if (
-          this.segmentCircleHit(
-            b.prevX,
-            b.prevY,
-            b.x,
-            b.y,
-            lc.x + lc.w / 2,
-            lc.y + lc.h / 2,
-            15 + b.radius
-          )
-        ) {
-          this.openLootContainer(lc);
-          hitLocker = true;
-          break;
-        }
-      }
-      if (hitLocker && b.pierceLeft <= 0) {
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -5269,7 +5485,7 @@ export class DuskwardEngine {
   private killEnemy(e: Enemy, dirX: number, dirY: number): void {
     const idx = this.enemies.indexOf(e);
     if (idx === -1) return;
-    this.enemies.splice(idx, 1);
+    swapAndPop(this.enemies, idx);
 
     this.kills += 1;
     this.combo += 1;
@@ -5482,6 +5698,19 @@ export class DuskwardEngine {
     const p = this.player;
     if (p.invuln > 0 || this.state !== 'PLAYING') return;
     p.hp = Math.max(0, p.hp - Math.max(1, Math.round(amount)));
+    for (const container of this.lootContainers) container.progress = 0;
+    if (Math.random() < 0.18) {
+      const hurtLine = gameAudio.pickTagalogLine('hurt', [
+        'Aray! Layo ka sa’kin!',
+        'Lintek, ang sakit!',
+        '’Wag mo ’kong kagatin!',
+        'Tama na, pare!',
+        'Diyos ko, muntik na!',
+      ]);
+      if (gameAudio.playTagalogLine(hurtLine, 'survivor', 'fil-PH', 2)) {
+        this.showMapEvent(`SURVIVOR: ${hurtLine.toUpperCase()}`, 2.1);
+      }
+    }
     p.hitFlash = 0.2;
     p.invuln = 0.72;
     p.squashX = 1.25;
@@ -5499,12 +5728,13 @@ export class DuskwardEngine {
     this.spawnBurst(p.x, p.y, 10, '#e04f3e', 130, 0.35, 3);
     this.paintDecal(p.x, p.y, 10, 8, '#7a252a', 0.38);
     if (this.relics.includes('thorn_charm')) {
-      for (const e of [...this.enemies]) {
+      for (let i = 0; i < this.enemies.length; i++) {
+        const e = this.enemies[i];
         if (Math.hypot(e.x - p.x, e.y - p.y) < p.radius + e.radius + 32) {
           const dx = e.x - p.x;
           const dy = e.y - p.y;
           const dl = Math.hypot(dx, dy) || 1;
-          this.damageEnemy(e, 35, dx / dl, dy / dl, 280, true);
+          this.damageQueue.enqueue(e, 35, (dx / dl) * 280, (dy / dl) * 280, 'heavy');
         }
       }
     }
@@ -5579,10 +5809,11 @@ export class DuskwardEngine {
       }
       if (fp.tickTimer <= 0) {
         fp.tickTimer = 0.28;
-        for (const e of [...this.enemies]) {
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
           if (Math.hypot(e.x - fp.x, e.y - fp.y) < fp.radius + e.radius) {
             e.burnTimer = 2.5;
-            this.damageEnemy(e, 14, 0, 0, 0, false);
+            this.damageQueue.enqueue(e, 14, 0, 0, 'light');
           }
         }
       }
@@ -5650,9 +5881,27 @@ export class DuskwardEngine {
     const dropX = cx + (Math.random() - 0.5) * 14;
     const dropY = cy + 20;
     const roll = Math.random();
-    const isHeavyLocker = lc.kind === 'locker' && roll < 0.24;
+    const meleeChance = lc.kind === 'rubble' ? 0.52 : lc.kind === 'shelf' ? 0.3 : 0.2;
+    const weaponChance = lc.kind === 'locker' ? 0.2 : 0.1;
+    const meleeUpgrade: Partial<Record<MeleeWeaponId, MeleeWeaponId>> = {
+      knife: 'machete',
+      machete: 'fire_axe',
+      fire_axe: 'chainsaw',
+    };
+    const foundMelee = meleeUpgrade[this.meleeId];
+    const isHeavyLocker = lc.kind === 'locker' && roll >= meleeChance && roll < meleeChance + 0.14;
 
     if (isHeavyLocker) {
+      if (!this.heavyLockerNoteShown) {
+        this.heavyLockerNoteShown = true;
+        this.showMapEvent('RESPONDER NOTE: WALANG DUMATING NA RESPONDE.', 3.4);
+        gameAudio.playTagalogLine(
+          'Kung nababasa mo ’to, walang dumating na backup.',
+          'radio',
+          'fil-PH',
+          3
+        );
+      }
       const rar = rollWeaponRarity(this.wave, 1);
       const isRarePlus = rar === 'rare' || rar === 'epic';
       this.spawnRevealCache(
@@ -5675,31 +5924,39 @@ export class DuskwardEngine {
     }
 
     gameAudio.playCrateBreak();
-    this.spawnBurst(cx, cy + 8, 9, lc.kind === 'locker' ? '#95a5b8' : '#c8a678', 110, 0.28, 2.4);
-    const unarmed = !this.getActiveSlot();
-    if (unarmed && roll < 0.62) {
-      const wId: WeaponId = this.wave <= 1 ? (Math.random() < 0.6 ? 'pistol' : 'shotgun') : pickScavengeWeaponId(this.wave);
-      this.spawnPickup(dropX, dropY, 'weapon_drop', wId);
-      this.spawnFloat(cx, cy - 10, '+WEAPON!', '#e0b25c', 0.85);
-    } else if (this.isAmmoCriticallyLow() && roll < 0.78) {
-      this.spawnPickup(dropX, dropY, 'ammo');
-      if (Math.random() < 0.32) {
-        this.spawnPickup(dropX + 12, dropY + 4, 'ammo');
-        gameAudio.playJackpotChime();
-        this.spawnFloat(cx, cy - 10, 'AMMO CACHE!', '#ffe066', 0.88);
+    this.spawnBurst(
+      cx,
+      cy + 8,
+      9,
+      lc.kind === 'locker' ? '#95a5b8' : lc.kind === 'rubble' ? '#887661' : '#c8a678',
+      110,
+      0.28,
+      2.4
+    );
+    if (roll < meleeChance) {
+      if (foundMelee) {
+        this.meleeId = foundMelee;
+        this.shoveCooldown = 0;
+        gameAudio.playEvolution();
+        this.spawnRing(cx, cy, 42, MELEE_WEAPONS[foundMelee].accent, 0.28, 2.5);
+        this.spawnFloat(cx, cy - 10, `FOUND ${MELEE_WEAPONS[foundMelee].name.toUpperCase()}!`, MELEE_WEAPONS[foundMelee].accent, 0.92);
+        this.emitHud(true);
       } else {
-        this.spawnFloat(cx, cy - 10, '+AMMO', '#d4d0c2', 0.8);
+        this.spawnPickup(dropX, dropY, this.isAmmoCriticallyLow() ? 'ammo' : 'medkit');
       }
-    } else if (roll < 0.18) {
-      const wId = pickScavengeWeaponId(this.wave);
-      const rar = rollWeaponRarity(this.wave);
+    } else if (roll < meleeChance + weaponChance) {
+      const wId: WeaponId = this.wave <= 1
+        ? (Math.random() < 0.65 ? 'pistol' : 'shotgun')
+        : pickScavengeWeaponId(this.wave);
+      const rar = rollWeaponRarity(this.wave, -1);
       this.spawnPickup(dropX, dropY, 'weapon_drop', wId, undefined, rar);
-      this.spawnFloat(cx, cy - 10, `${WEAPON_RARITIES[rar].label.toUpperCase()} DROP!`, WEAPON_RARITIES[rar].color, 0.85);
-    } else if (roll < 0.68) {
+      this.spawnFloat(cx, cy - 10, 'FOUND A WEAPON', WEAPON_RARITIES[rar].color, 0.85);
+    } else if (this.isAmmoCriticallyLow() && roll < meleeChance + weaponChance + 0.32) {
       this.spawnPickup(dropX, dropY, 'ammo');
-    } else if (roll < 0.83) {
+      this.spawnFloat(cx, cy - 10, '+AMMO', '#d4d0c2', 0.8);
+    } else if (roll < meleeChance + weaponChance + 0.54) {
       this.spawnPickup(dropX, dropY, 'medkit');
-    } else if (roll < 0.92) {
+    } else if (roll < meleeChance + weaponChance + 0.7) {
       this.spawnPickup(dropX, dropY, 'molotov');
     } else {
       this.spawnPickup(dropX, dropY, 'shard');
@@ -5730,7 +5987,7 @@ export class DuskwardEngine {
       if (ol.life > 0) {
         ol.life -= dt;
         if (ol.life <= 0) {
-          this.oilSlicks.splice(i, 1);
+          swapAndPop(this.oilSlicks, i);
           continue;
         }
       }
@@ -5768,10 +6025,11 @@ export class DuskwardEngine {
       }
       if (ol.burnTick <= 0) {
         ol.burnTick = 0.26;
-        for (const e of [...this.enemies]) {
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
           if (Math.hypot((e.x - ol.x) / (ol.rx + e.radius), (e.y - ol.y) / (ol.ry + e.radius)) <= 1.05) {
             e.burnTimer = 2.8;
-            this.damageEnemy(e, 16, 0, 0, 0, false);
+            this.damageQueue.enqueue(e, 16, 0, 0, 'light');
           }
         }
       }
@@ -5879,6 +6137,54 @@ export class DuskwardEngine {
 
   private tryInteractNearestLandmark(): boolean {
     const p = this.player;
+
+    let nearestContainer: LootContainer | null = null;
+    let nearestContainerDistance = 48;
+    for (const container of this.lootContainers) {
+      if (container.opened) continue;
+      const distance = Math.hypot(p.x - (container.x + container.w / 2), p.y - (container.y + container.h / 2));
+      if (distance < nearestContainerDistance) {
+        nearestContainerDistance = distance;
+        nearestContainer = container;
+      }
+    }
+    if (nearestContainer) {
+      if (nearestContainer.progress <= 0) {
+        this.searchNoise = { x: nearestContainer.x + nearestContainer.w / 2, y: nearestContainer.y + nearestContainer.h / 2, timer: 2.4 };
+        gameAudio.playSearchRustle();
+        this.showMapEvent('RUMMAGING — NOISE CARRIES', 1.6);
+        const insideBuilding = Array.from(this.loadedChunks.values()).some((chunk) =>
+          chunk.interiorZones.some(
+            (zone) =>
+              p.x >= zone.x - 8 &&
+              p.x <= zone.x + zone.w + 8 &&
+              p.y >= zone.y - 8 &&
+              p.y <= zone.y + zone.h + 8
+          )
+        );
+        if (!this.distressCuePlayed && insideBuilding && Math.random() < 0.025) {
+          this.distressCuePlayed = true;
+          const distressLine = gameAudio.pickTagalogLine('distress', [
+            'Tatay, tulong po…',
+            'May tao ba diyan? Buksan n’yo…',
+            'Ma, nasaan ka…',
+          ]);
+          gameAudio.playTagalogLine(distressLine, 'infected', 'fil-PH', 2);
+          this.showMapEvent(`MUFFLED VOICE: ${distressLine.toUpperCase()}`, 2.6);
+        }
+      }
+      return true;
+    }
+    if (
+      p.slots.every((weapon) => weapon !== null) &&
+      this.pickups.some(
+        (pickup) =>
+          pickup.kind === 'weapon_drop' &&
+          Math.hypot(p.x - pickup.x, p.y - pickup.y) < p.radius + 14
+      )
+    ) {
+      return true;
+    }
 
     // 1. Escape Grate / Rooftop Hatch teleport pair
     if (this.escapeCooldown <= 0) {
@@ -6012,16 +6318,24 @@ export class DuskwardEngine {
 
   private updateLootContainers(dt: number): void {
     const p = this.player;
+    if (this.searchNoise) {
+      this.searchNoise.timer -= dt;
+      if (this.searchNoise.timer <= 0) this.searchNoise = null;
+    }
     for (const lc of this.lootContainers) {
       if (lc.hitFlash > 0) lc.hitFlash = Math.max(0, lc.hitFlash - dt);
       if (lc.opened) continue;
       const cx = lc.x + lc.w / 2;
       const cy = lc.y + lc.h / 2;
-      if (Math.hypot(p.x - cx, p.y - cy) < 34) {
-        lc.progress += dt / 0.32;
+      if (
+        Math.hypot(p.x - cx, p.y - cy) < 46 &&
+        this.heldKeys.has('KeyE') &&
+        Math.hypot(p.vx, p.vy) < 44
+      ) {
+        lc.progress += dt / 1.15;
         if (lc.progress >= 1) this.openLootContainer(lc);
       } else {
-        lc.progress = Math.max(0, lc.progress - dt * 2);
+        lc.progress = Math.max(0, lc.progress - dt * 1.5);
       }
     }
   }
@@ -6165,6 +6479,23 @@ export class DuskwardEngine {
         pk.x += ((p.x - pk.x) / (d || 1)) * pullSpd * dt;
         pk.y += ((p.y - pk.y) / (d || 1)) * pullSpd * dt;
       }
+      const containerTakesInteraction =
+        pk.kind === 'weapon_drop' &&
+        this.lootContainers.some(
+          (container) =>
+            !container.opened &&
+            Math.hypot(
+              container.x + container.w / 2 - p.x,
+              container.y + container.h / 2 - p.y
+            ) < 46
+        );
+      if (
+        pk.kind === 'weapon_drop' &&
+        p.slots.every((slot) => slot !== null) &&
+        (!this.heldKeys.has('KeyE') || containerTakesInteraction)
+      ) {
+        continue;
+      }
       if (d < p.radius + 14) {
         if (pk.kind === 'ammo') {
           const held = p.slots.filter((s): s is WeaponSlotState => s !== null);
@@ -6217,12 +6548,32 @@ export class DuskwardEngine {
             p.activeSlot = 0;
             gameAudio.playWeaponSwap();
             this.spawnFloat(pk.x, pk.y - 14, `FOUND ${rLabel}${WEAPONS[wId].name.toUpperCase()}!`, rDef.color, 1.0);
+            if (rar === 'rare' || rar === 'epic') {
+              const lootLine = gameAudio.pickTagalogLine('loot', [
+                'Paldo! Ayos ’to!',
+                'Swerte, may magandang gamit!',
+                'Ayan, mabubuhay pa!',
+              ]);
+              if (gameAudio.playTagalogLine(lootLine, 'survivor', 'fil-PH', 2)) {
+                this.showMapEvent(`SURVIVOR: ${lootLine.toUpperCase()}`, 1.9);
+              }
+            }
           } else if (!p.slots[1]) {
             const newSlot = this.createWeaponSlot(wId, 1, rar);
             p.slots[1] = newSlot;
             p.activeSlot = 1;
             gameAudio.playWeaponSwap();
             this.spawnFloat(pk.x, pk.y - 14, `FOUND ${rLabel}${WEAPONS[wId].name.toUpperCase()}!`, rDef.color, 1.0);
+            if (rar === 'rare' || rar === 'epic') {
+              const lootLine = gameAudio.pickTagalogLine('loot', [
+                'Paldo! Ayos ’to!',
+                'Swerte, may magandang gamit!',
+                'Ayan, mabubuhay pa!',
+              ]);
+              if (gameAudio.playTagalogLine(lootLine, 'survivor', 'fil-PH', 2)) {
+                this.showMapEvent(`SURVIVOR: ${lootLine.toUpperCase()}`, 1.9);
+              }
+            }
           } else {
             const cur = p.slots[p.activeSlot]!;
             const prevId = cur.id;
@@ -6280,7 +6631,7 @@ export class DuskwardEngine {
   private withChunkDecalCtx(wx: number, wy: number, draw: (ctx: CanvasRenderingContext2D, lx: number, ly: number) => void): void {
     const { cx, cy } = worldToChunkCoords(wx, wy);
     const key = getChunkKey(cx, cy);
-    const canvas = getChunkDecalCanvas(key, true);
+    const canvas = this.getChunkDecalForRun(key, true);
     if (!canvas) return;
     const dCtx = canvas.getContext('2d');
     if (!dCtx) return;
@@ -6419,11 +6770,11 @@ export class DuskwardEngine {
   }
 
   private spawnBurst(x: number, y: number, count: number, color: string, speed: number, life: number, size: number): void {
+    const maxParticles = 220;
     for (let i = 0; i < count; i++) {
-      if (this.particles.length >= 220) this.particles.shift();
       const a = Math.random() * Math.PI * 2;
       const spd = speed * (0.35 + Math.random() * 0.85);
-      this.particles.push({
+      const pt = {
         x,
         y,
         vx: Math.cos(a) * spd,
@@ -6433,7 +6784,13 @@ export class DuskwardEngine {
         life: life * (0.65 + Math.random() * 0.55),
         maxLife: life,
         drag: 0.08,
-      });
+      };
+      if (this.particles.length >= maxParticles) {
+        this.particles[this.particleCursor] = pt;
+        this.particleCursor = (this.particleCursor + 1) % maxParticles;
+      } else {
+        this.particles.push(pt);
+      }
     }
   }
 
@@ -6480,7 +6837,7 @@ export class DuskwardEngine {
       const pt = this.particles[i];
       pt.life -= dt;
       if (pt.life <= 0) {
-        this.particles.splice(i, 1);
+        swapAndPop(this.particles, i);
         continue;
       }
       pt.x += pt.vx * dt;
@@ -6731,8 +7088,12 @@ export class DuskwardEngine {
       ) {
         continue;
       }
-      ctx.drawImage(getChunkCanvas(this.worldSeed, chunk), chunk.originX, chunk.originY);
-      const decal = getChunkDecalCanvas(chunk.key, false);
+      ctx.drawImage(
+        getChunkCanvas(this.worldSeed, chunk, REGION_BIOME_POOLS[this.currentRegion]),
+        chunk.originX,
+        chunk.originY
+      );
+      const decal = this.getChunkDecalForRun(chunk.key, false);
       if (decal) {
         ctx.drawImage(decal, chunk.originX, chunk.originY, CHUNK_W, CHUNK_H);
       }
@@ -7387,7 +7748,7 @@ export class DuskwardEngine {
           ctx.fillStyle = '#d4a64a';
           ctx.fillRect(Math.round(lc.x + lc.w - 6), Math.round(lc.y + 8), 2, 4);
         }
-      } else {
+      } else if (lc.kind === 'shelf') {
         ctx.fillStyle = lc.opened ? '#362c24' : lc.hitFlash > 0 ? '#f0dec0' : '#73573d';
         ctx.fillRect(Math.round(lc.x + 2), Math.round(lc.y + 2), lc.w - 4, lc.h - 4);
         if (!lc.opened) {
@@ -7397,6 +7758,17 @@ export class DuskwardEngine {
           ctx.fillRect(Math.round(lc.x + 12), Math.round(lc.y + 4), 7, 5);
           ctx.fillStyle = '#589978';
           ctx.fillRect(Math.round(lc.x + 20), Math.round(lc.y + 5), 4, 4);
+        }
+      } else {
+        ctx.fillStyle = lc.opened ? '#38342f' : lc.hitFlash > 0 ? '#d5c6ad' : '#756a59';
+        ctx.fillRect(Math.round(lc.x + 2), Math.round(lc.y + 8), lc.w - 4, lc.h - 10);
+        ctx.fillStyle = lc.opened ? '#292722' : '#4e493f';
+        ctx.fillRect(Math.round(lc.x + 1), Math.round(lc.y + 3), 9, 8);
+        ctx.fillRect(Math.round(lc.x + 10), Math.round(lc.y + 1), 8, 10);
+        ctx.fillRect(Math.round(lc.x + 18), Math.round(lc.y + 5), 9, 7);
+        if (!lc.opened) {
+          ctx.fillStyle = '#b89a6d';
+          ctx.fillRect(Math.round(lc.x + 7), Math.round(lc.y + 9), 12, 2);
         }
       }
       if (!lc.opened) {
@@ -8813,10 +9185,36 @@ export class DuskwardEngine {
     }
   }
 
-  private showMapEvent(label: string, duration = 2.8): void {
-    this.mapEventLabel = label;
-    this.mapEventTimer = duration;
-    this.emitHud(true);
+  private showMapEvent(
+    label: string,
+    duration = 2.8,
+    priority: 1 | 2 | 3 = 2,
+    onceKey?: string
+  ): void {
+    const accepted = this.eventQueue.enqueue({
+      id: label,
+      label,
+      priority,
+      duration,
+      onceKey,
+    });
+    if (accepted && this.eventQueue.current) {
+      this.mapEventLabel = this.eventQueue.current.label;
+      this.mapEventTimer = this.eventQueue.current.duration;
+      this.emitHud(true);
+    }
+  }
+
+  private getChunkDecalForRun(key: string, createIfMissing = true): HTMLCanvasElement | null {
+    return getChunkDecalCanvas(key, createIfMissing, this.worldSeed);
+  }
+
+  private resetWorldEffects(): void {
+    this.damageQueue.clear();
+    this.eventQueue.reset();
+    this.flowField.invalidate();
+    this.enemyGrid.clear();
+    this.particleCursor = 0;
   }
 
   private initWeather(): void {
@@ -9004,7 +9402,8 @@ export class DuskwardEngine {
     this.bloodMoonTimer = duration;
     gameAudio.playBloodMoon();
     this.addShake(8);
-    this.showMapEvent('BLOOD MOON RISING!', 4.0);
+    this.showMapEvent('BLOOD MOON RISING · PULANG BUWAN!', 4.0);
+    gameAudio.playTagalogLine('Pulang buwan… labas lahat sila!', 'survivor', 'fil-PH', 3);
     this.spawnRing(this.player.x, this.player.y, 240, '#e02840', 0.8, 5);
     // Summon 2 blood-crazed runners nearby to kick off the crimson surge!
     for (let k = 0; k < 2; k++) {
@@ -9092,10 +9491,11 @@ export class DuskwardEngine {
       pud.zapTick -= dt;
       if (pud.zapTick <= 0) {
         pud.zapTick = 0.42;
-        for (const e of [...this.enemies]) {
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
           if (Math.hypot((e.x - pud.x) / (pud.rx + 6), (e.y - pud.y) / (pud.ry + 6)) <= 1) {
             e.stunTimer = Math.max(e.stunTimer, 0.35);
-            this.damageEnemy(e, 14, 0, 0, 0, false);
+            this.damageQueue.enqueue(e, 14, 0, 0, 'light');
             this.spawnBurst(e.x, e.y, 3, '#7ce8ff', 95, 0.16, 2);
             gameAudio.playZap();
           }
@@ -9138,6 +9538,12 @@ export class DuskwardEngine {
         h.active = true;
         gameAudio.playSquadOrder();
         this.showMapEvent(`${h.label} Activated! Hold the Zone!`);
+        gameAudio.playTagalogLine(
+          'Hawakan ang linya! Baka may makarinig sa radyo.',
+          'radio',
+          'fil-PH',
+          3
+        );
       }
       if (h.active) {
         if (inside) {
@@ -9255,11 +9661,12 @@ export class DuskwardEngine {
             }
           }
         }
-        for (const e of [...this.enemies]) {
+        for (let i = 0; i < this.enemies.length; i++) {
+          const e = this.enemies[i];
           if (e.x < chunk.originX || e.x > chunk.originX + CHUNK_W) continue;
           for (const ry of railsY) {
             if (Math.abs(e.y - ry) < 10 && Math.random() < dt * 4) {
-              this.damageEnemy(e, 14, 0, e.y < ry ? -1 : 1, 90, false);
+              this.damageQueue.enqueue(e, 14, 0, e.y < ry ? -90 : 90, 'light');
               this.spawnBurst(e.x, e.y, 3, '#67e8f9', 90, 0.16, 2);
               break;
             }
@@ -9270,6 +9677,12 @@ export class DuskwardEngine {
   }
 
   private updateMapEvents(dt: number): void {
+    const promoted = this.eventQueue.tick(dt);
+    if (promoted && promoted.label !== this.mapEventLabel) {
+      this.mapEventLabel = promoted.label;
+      this.mapEventTimer = Math.max(this.mapEventTimer, promoted.duration);
+      this.emitHud(true);
+    }
     const p = this.player;
     const pCoords = worldToChunkCoords(p.x, p.y);
     const pChunk = this.loadedChunks.get(getChunkKey(pCoords.cx, pCoords.cy));
@@ -9437,6 +9850,11 @@ export class DuskwardEngine {
 
     lCtx.globalCompositeOperation = 'source-over';
     lCtx.clearRect(0, 0, lCanvas.width, lCanvas.height);
+    // Parse the region's ambientTint hex (#rrggbb) for the base darkness colour.
+    const tint = REGION_PROFILES[this.currentRegion].ambientTint;
+    const tr = parseInt(tint.slice(1, 3), 16);
+    const tg = parseInt(tint.slice(3, 5), 16);
+    const tb = parseInt(tint.slice(5, 7), 16);
     lCtx.fillStyle =
       this.bloodMoonTimer > 0
         ? `rgba(82, 10, 20, ${Math.min(0.46, darkness + 0.08)})`
@@ -9446,7 +9864,7 @@ export class DuskwardEngine {
             ? `rgba(28, 12, 22, ${Math.min(0.46, darkness + flicker)})`
             : isFogSurge || this.weatherKind === 'fog'
               ? `rgba(24, 34, 36, ${Math.min(0.48, darkness)})`
-              : `rgba(12, 16, 24, ${Math.min(0.42, darkness + flicker)})`;
+              : `rgba(${tr}, ${tg}, ${tb}, ${Math.min(0.42, darkness + flicker)})`;
     lCtx.fillRect(0, 0, lCanvas.width, lCanvas.height);
 
     // Cut out light sources with destination-out
@@ -9716,7 +10134,12 @@ export class DuskwardEngine {
     const { cx: pcx, cy: pcy } = worldToChunkCoords(this.player.x, this.player.y);
     for (let dy = -2; dy <= 2; dy++) {
       for (let dx = -2; dx <= 2; dx++) {
-        const b = getChunkBiome(this.worldSeed, pcx + dx, pcy + dy);
+        const b = getChunkBiome(
+          this.worldSeed,
+          pcx + dx,
+          pcy + dy,
+          REGION_BIOME_POOLS[this.currentRegion]
+        );
         const tl = toRadar((pcx + dx) * CHUNK_W, (pcy + dy) * CHUNK_H);
         ctx.fillStyle = biomeTint[b];
         ctx.fillRect(tl.x, tl.y, CHUNK_W * sx, CHUNK_H * sy);
@@ -9861,6 +10284,25 @@ export class DuskwardEngine {
     const bmLeft = Math.ceil(this.bloodMoonTimer);
     const enemiesRemaining = Math.max(0, this.waveKillTarget - this.waveKills);
     const stashesFound = this.openedStashIds.size;
+    let interactionHint: HudSnapshot['interactionHint'] = null;
+    if (this.state === 'PLAYING') {
+      if (this.lootContainers.some(
+        (container) =>
+          !container.opened &&
+          Math.hypot(
+            container.x + container.w / 2 - this.player.x,
+            container.y + container.h / 2 - this.player.y
+          ) < 58
+      )) {
+        interactionHint = 'search';
+      } else if (this.player.slots.every((weapon) => weapon !== null) && this.pickups.some(
+        (pickup) =>
+          pickup.kind === 'weapon_drop' &&
+          Math.hypot(pickup.x - this.player.x, pickup.y - this.player.y) < 52
+      )) {
+        interactionHint = 'swap';
+      }
+    }
 
     // Fast primitive diff key (zero JSON.stringify allocation per frame!)
     const key =
@@ -9874,8 +10316,9 @@ export class DuskwardEngine {
       `${this.cutscene?.title ?? ''}|${stashesFound}|${this.killCamText ?? ''}|` +
       `${this.weatherKind}|${this.inShelter ? 1 : 0}|${this.player.slots[0]?.id ?? ''}|${this.player.slots[1]?.id ?? ''}|` +
       `${Math.round(this.shoveCooldown * 10)}|${this.meleeId}|${this.relics.length}|${this.companions.length}|${this.survivorsRescued}|` +
-      `${this.flareStock}|${this.squadStance}|${this.rerollsLeft}|${this.banishesLeft}|${this.worldMapOpen ? 1 : 0}|` +
-      `${Math.round(this.player.hitFlash * 20)}|${Math.round((this.holdouts.find((h) => h.active && !h.completed)?.progress ?? -1) * 4)}`;
+      `${this.flareStock}|${this.squadStance}|${this.rerollsLeft}|${this.banishesLeft}|${this.worldMapOpen ? 1 : 0}|${this.currentRegion}|` +
+      `${Math.round(this.player.hitFlash * 20)}|${Math.round((this.holdouts.find((h) => h.active && !h.completed)?.progress ?? -1) * 4)}|` +
+      `${interactionHint ?? ''}`;
 
     if (!force && key === this.lastHudKey) return;
     this.lastHudKey = key;
@@ -10006,9 +10449,11 @@ export class DuskwardEngine {
       banishesLeft: this.banishesLeft,
       worldMapOpen: this.worldMapOpen,
       worldMap,
+      currentRegion: this.currentRegion,
       playerHitFlash: Math.max(0, Math.min(1, this.player.hitFlash / 0.2)),
       holdoutProgress: activeHoldout ? activeHoldout.progress / activeHoldout.duration : null,
       holdoutLabel: activeHoldout ? activeHoldout.label : null,
+      interactionHint,
     };
 
     this.onHudUpdate(snap);

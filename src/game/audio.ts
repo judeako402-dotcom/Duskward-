@@ -22,6 +22,196 @@ class GameAudio {
   private musicStep = 0;
   private musicTimer = 0;
   private lastAlarmTime = 0;
+  private lastVoiceTime = 0;
+  private lastVoicePriority = 0;
+  private lastLineByGroup = new Map<string, string>();
+  private cachedVoices: SpeechSynthesisVoice[] = [];
+  private voicesListenerBound = false;
+  private voiceBuffers = new Map<string, AudioBuffer | null>();
+  private voiceLoading = new Set<string>();
+  private voiceClipsPreloaded = false;
+
+  private static readonly VOICE_CLIP_BY_TEXT: Record<string, string> = {
+    'Paalala sa mga residente: manatiling kalmado. Walang emergency sa barangay.': 'megaphone_wave1',
+    'Hindi sila bumabagal. Lalong lumalala yung bulok.': 'mutation_tier1',
+    'Kung nababasa mo ’to, walang dumating na backup.': 'responder_note',
+    'Hawakan ang linya! Baka may makarinig sa radyo.': 'holdout_start',
+    'Hala, may malaki! Maghanda kayo!': 'boss_01',
+    'Nandiyan na yung malaking bulok! Iwas muna!': 'boss_02',
+    'Ingat! Mabigat yan, ’wag palapit!': 'boss_03',
+    'Pulang buwan… labas lahat sila!': 'blood_moon',
+    'Aray! Layo ka sa’kin!': 'hurt_01',
+    'Lintek, ang sakit!': 'hurt_02',
+    '’Wag mo ’kong kagatin!': 'hurt_03',
+    'Tama na, pare!': 'hurt_04',
+    'Diyos ko, muntik na!': 'hurt_05',
+    'Paldo! Ayos ’to!': 'loot_01',
+    'Swerte, may magandang gamit!': 'loot_02',
+    'Ayan, mabubuhay pa!': 'loot_03',
+    'Kainin kitaaa…': 'infected_01',
+    'Amoy sariwa…': 'infected_02',
+    'Dito ka na…': 'infected_03',
+    'Gutoooom…': 'infected_04',
+    '’Wag kang tumakbo…': 'infected_05',
+    'Tatay, tulong po…': 'distress_01',
+    'May tao ba diyan? Buksan n’yo…': 'distress_02',
+    'Ma, nasaan ka…': 'distress_03',
+  };
+
+  /**
+   * Optional preloader for real Filipino voice clips in `public/audio/voice/`.
+   * Falls back cleanly to Tagalog speechSynthesis when a clip is absent or undecodable.
+   */
+  preloadVoiceClip(key: string, url: string): void {
+    if (!this.ctx || this.voiceBuffers.has(key) || this.voiceLoading.has(key)) return;
+    this.voiceLoading.add(key);
+    fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
+      .then((decoded) => {
+        this.voiceBuffers.set(key, decoded);
+      })
+      .catch(() => {
+        this.voiceBuffers.set(key, null);
+      })
+      .finally(() => {
+        this.voiceLoading.delete(key);
+      });
+  }
+
+  private preloadKnownVoiceClips(): void {
+    if (this.voiceClipsPreloaded || !this.ctx) return;
+    this.voiceClipsPreloaded = true;
+    for (const key of Object.values(GameAudio.VOICE_CLIP_BY_TEXT)) {
+      this.preloadVoiceClip(key, `/audio/voice/${key}.ogg`);
+    }
+  }
+
+  playVoiceClip(
+    key: string,
+    voice: 'survivor' | 'infected' | 'radio',
+    priority: 1 | 2 | 3 = voice === 'radio' ? 3 : voice === 'survivor' ? 2 : 1
+  ): boolean {
+    if (this.settings.muted || !this.ready() || !this.ctx || !this.sfxGain) return false;
+    const buffer = this.voiceBuffers.get(key);
+    if (!buffer) return false;
+
+    const now = performance.now() / 1000;
+    const minGap = priority >= 3 ? 2.2 : priority === 2 ? 5.5 : 8.5;
+    if (now - this.lastVoiceTime < minGap && priority <= this.lastVoicePriority) return false;
+    this.lastVoiceTime = now;
+    this.lastVoicePriority = priority;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    if (voice === 'infected') {
+      src.playbackRate.value = 0.88;
+    }
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = voice === 'infected' ? 0.82 : voice === 'radio' ? 0.92 : 0.96;
+
+    if (voice === 'radio') {
+      this.playRadioChirp(false);
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1450;
+      bp.Q.value = 0.9;
+      src.connect(bp);
+      bp.connect(gain);
+      src.onended = () => {
+        this.playRadioChirp(true);
+        this.lastVoicePriority = 0;
+      };
+    } else {
+      src.connect(gain);
+      src.onended = () => {
+        this.lastVoicePriority = 0;
+      };
+    }
+
+    gain.connect(this.sfxGain);
+    src.start();
+    return true;
+  }
+
+  private ensureVoicesLoaded(): SpeechSynthesisVoice[] {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return [];
+    const synth = window.speechSynthesis;
+    if (!this.voicesListenerBound) {
+      this.voicesListenerBound = true;
+      const refresh = () => {
+        try {
+          this.cachedVoices = synth.getVoices();
+        } catch {
+          // ignore speech synthesis errors
+        }
+      };
+      refresh();
+      synth.addEventListener?.('voiceschanged', refresh);
+    }
+    if (this.cachedVoices.length === 0) {
+      try {
+        this.cachedVoices = synth.getVoices();
+      } catch {
+        // ignore
+      }
+    }
+    return this.cachedVoices;
+  }
+
+  private pickFilipinoVoice(): SpeechSynthesisVoice | null {
+    const voices = this.ensureVoicesLoaded();
+    return (
+      voices.find((v) => /^(fil|tl)-PH$/i.test(v.lang)) ??
+      voices.find((v) => /^(fil|tl)(-|$)/i.test(v.lang)) ??
+      voices.find((v) => /filipino|tagalog/i.test(v.name)) ??
+      voices.find((v) => /^en-PH$/i.test(v.lang)) ??
+      voices.find((v) => /^id-ID$/i.test(v.lang)) ??
+      null
+    );
+  }
+
+  private playRadioChirp(closing = false): void {
+    if (!this.ready() || !this.ctx || !this.sfxGain) return;
+    const t = this.ctx.currentTime;
+    const dur = closing ? 0.14 : 0.1;
+    // Brief bandpass static burst simulating handheld radio / megaphone squelch
+    this.burstNoise(dur, closing ? 1850 : 2100, 'bandpass', 0.085, 2.2);
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(closing ? 880 : 1240, t);
+    osc.frequency.exponentialRampToValueAtTime(closing ? 520 : 1520, t + 0.055);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.045, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.085);
+  }
+
+  pickTagalogLine(group: string, lines: readonly string[]): string {
+    if (lines.length === 0) return '';
+    if (lines.length === 1) return lines[0];
+    const prev = this.lastLineByGroup.get(group);
+    const pool = prev ? lines.filter((line) => line !== prev) : lines;
+    const picked = pool[Math.floor(Math.random() * pool.length)] ?? lines[0];
+    this.lastLineByGroup.set(group, picked);
+    return picked;
+  }
+
+  cancelVoice(): void {
+    if (typeof window !== 'undefined') {
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    this.lastVoicePriority = 0;
+  }
 
   isMuted(): boolean {
     return this.settings.muted;
@@ -46,8 +236,78 @@ class GameAudio {
   toggleMute(): boolean {
     this.settings.muted = !this.settings.muted;
     saveMuted(this.settings.muted);
+    if (this.settings.muted) this.cancelVoice();
     this.applyGains();
     return this.settings.muted;
+  }
+
+  playTagalogLine(
+    text: string,
+    voice: 'survivor' | 'infected' | 'radio',
+    language = 'fil-PH',
+    priority: 1 | 2 | 3 = voice === 'radio' ? 3 : voice === 'survivor' ? 2 : 1
+  ): boolean {
+    if (this.settings.muted || this.settings.sfxVolume <= 0.01) {
+      return false;
+    }
+
+    // Prefer recorded Filipino .ogg clip if present in public/audio/voice/
+    const clipKey = GameAudio.VOICE_CLIP_BY_TEXT[text];
+    if (clipKey && this.playVoiceClip(clipKey, voice, priority)) {
+      return true;
+    }
+
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      return false;
+    }
+
+    const now = performance.now() / 1000;
+    const minGap = priority >= 3 ? 2.2 : priority === 2 ? 5.5 : 8.5;
+    const isSpeaking = window.speechSynthesis.speaking;
+
+    if (isSpeaking && priority <= this.lastVoicePriority) return false;
+    if (!isSpeaking && now - this.lastVoiceTime < minGap && priority <= this.lastVoicePriority) {
+      return false;
+    }
+
+    if (isSpeaking && priority > this.lastVoicePriority) {
+      this.cancelVoice();
+    }
+
+    this.lastVoiceTime = now;
+    this.lastVoicePriority = priority;
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    const chosenVoice = this.pickFilipinoVoice();
+    utterance.voice = chosenVoice;
+    utterance.lang = chosenVoice?.lang ?? language;
+    // Slightly varied natural cadence per speaker role
+    const jitter = (Math.random() - 0.5) * 0.08;
+    utterance.rate =
+      (voice === 'infected' ? 0.74 : voice === 'radio' ? 0.94 : 1.04) + jitter;
+    utterance.pitch =
+      (voice === 'infected' ? 0.58 : voice === 'radio' ? 0.9 : 1.0) + jitter * 0.7;
+    utterance.volume = Math.min(
+      1,
+      this.settings.sfxVolume * (voice === 'infected' ? 0.78 : voice === 'radio' ? 0.9 : 0.95)
+    );
+
+    utterance.onend = () => {
+      if (voice === 'radio') this.playRadioChirp(true);
+      this.lastVoicePriority = 0;
+    };
+    utterance.onerror = () => {
+      this.lastVoicePriority = 0;
+    };
+
+    if (voice === 'radio') this.playRadioChirp(false);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      this.lastVoicePriority = 0;
+      return false;
+    }
+    return true;
   }
 
   setMapAmbience(mapId: MapId): void {
@@ -109,6 +369,7 @@ class GameAudio {
         this.noiseBuffer = this.createNoiseBuffer(this.ctx, 1.5);
         this.startAmbienceLoop();
         this.setMapAmbience(this.currentMap);
+        this.preloadKnownVoiceClips();
       }
       if (this.ctx.state === 'suspended') {
         void this.ctx.resume();
@@ -409,6 +670,12 @@ class GameAudio {
     if (!this.ready()) return;
     this.burstNoise(0.12, 920, 'bandpass', 0.38, 0.7);
     this.tone('square', 175, 65, 0.08, 0.22);
+  }
+
+  playSearchRustle(): void {
+    if (!this.ready()) return;
+    this.burstNoise(0.42, 760, 'bandpass', 0.12, 1.4);
+    this.tone('triangle', 190, 125, 0.18, 0.055);
   }
 
   playPushImpact(): void {

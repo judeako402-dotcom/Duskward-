@@ -355,9 +355,11 @@ export interface HudSnapshot {
   banishesLeft: number;
   worldMapOpen: boolean;
   worldMap: WorldMapSnapshot | null;
+  currentRegion: import('./regions').RegionId;
   playerHitFlash: number;
   holdoutProgress: number | null;
   holdoutLabel: string | null;
+  interactionHint: 'search' | 'swap' | null;
 }
 
 export interface RectObstacle {

@@ -16,6 +16,22 @@ interface GameOverModalProps {
   onTitle: () => void;
 }
 
+function pickRunEpitaph(hud: HudSnapshot): string {
+  if (hud.wave >= 10) {
+    return 'Tumagal hanggang Wave ' + hud.wave + '. Hindi pa rin dumating ang rescue.';
+  }
+  if (hud.survivorsRescued > 0) {
+    return `Nakaligtas ng ${hud.survivorsRescued} kapitbahay bago bumagsak ang linya.`;
+  }
+  if (hud.wave >= 5) {
+    return 'Lumaban sa kanto ng Purok 4. Nakabinbin pa rin ang audit.';
+  }
+  if (hud.kills >= 15) {
+    return 'Sinubukang bantayan ang baryo. Walang backup sa radyo.';
+  }
+  return 'Naiwan sa labas nang tumunog ang sirena. Walang emergency raw.';
+}
+
 export function GameOverModal({
   hud,
   defaultName,
@@ -45,9 +61,12 @@ export function GameOverModal({
           <Skull className="h-3.5 w-3.5" />
           <span>{hud.isNewBest && hud.score > 0 ? 'New Personal Best' : 'Area Overrun'}</span>
         </div>
-        <h2 className="font-pixel ui-title mb-4 text-3xl font-bold tracking-wider uppercase">
+        <h2 className="font-pixel ui-title mb-1.5 text-3xl font-bold tracking-wider uppercase">
           Game Over
         </h2>
+        <p className="mb-4 max-w-xs text-xs leading-relaxed italic text-[#8a8679]">
+          “{pickRunEpitaph(hud)}”
+        </p>
 
         <div className="mb-4 grid w-full grid-cols-2 gap-2">
           <div className="ui-stat-card text-left">

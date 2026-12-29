@@ -3,18 +3,42 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArmoryModal } from './components/ArmoryModal';
-import { FieldGuideModal } from './components/FieldGuideModal';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud } from './components/GameHud';
-import { GameOverModal } from './components/GameOverModal';
-import { LeaderboardPanel } from './components/LeaderboardPanel';
-import { PauseModal } from './components/PauseModal';
-import { SurvivorSelectModal } from './components/SurvivorSelectModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
-import { UpgradeModal } from './components/UpgradeModal';
-import { WorldMapModal } from './components/WorldMapModal';
+
+const ArmoryModal = lazy(() =>
+  import('./components/ArmoryModal').then((m) => ({ default: m.ArmoryModal }))
+);
+const FieldGuideModal = lazy(() =>
+  import('./components/FieldGuideModal').then((m) => ({ default: m.FieldGuideModal }))
+);
+const GameOverModal = lazy(() =>
+  import('./components/GameOverModal').then((m) => ({ default: m.GameOverModal }))
+);
+const LeaderboardPanel = lazy(() =>
+  import('./components/LeaderboardPanel').then((m) => ({ default: m.LeaderboardPanel }))
+);
+const PauseModal = lazy(() =>
+  import('./components/PauseModal').then((m) => ({ default: m.PauseModal }))
+);
+const SurvivorSelectModal = lazy(() =>
+  import('./components/SurvivorSelectModal').then((m) => ({ default: m.SurvivorSelectModal }))
+);
+const UpgradeModal = lazy(() =>
+  import('./components/UpgradeModal').then((m) => ({ default: m.UpgradeModal }))
+);
+const WorldMapModal = lazy(() =>
+  import('./components/WorldMapModal').then((m) => ({ default: m.WorldMapModal }))
+);
+const OpeningStoryModal = lazy(() =>
+  import('./components/OpeningStoryModal').then((m) => ({ default: m.OpeningStoryModal }))
+);
+const BoatCrossingModal = lazy(() =>
+  import('./components/BoatCrossingModal').then((m) => ({ default: m.BoatCrossingModal }))
+);
+import type { RegionId } from './game/regions';
 import { gameAudio } from './game/audio';
 import { DuskwardEngine } from './game/engine';
 import {
@@ -127,6 +151,8 @@ const INITIAL_HUD: HudSnapshot = {
   playerHitFlash: 0,
   holdoutProgress: null,
   holdoutLabel: null,
+  interactionHint: null,
+  currentRegion: 'luzon_purok',
 };
 
 function detectTouchDevice(): boolean {
@@ -158,6 +184,10 @@ export default function App() {
   const [showArmory, setShowArmory] = useState(false);
   const [showSurvivors, setShowSurvivors] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showOpeningStory, setShowOpeningStory] = useState(false);
+  const [openingSeen, setOpeningSeen] = useState(false);
+  const [crossingTarget, setCrossingTarget] = useState<RegionId | null>(null);
+  const currentRegion = hud.currentRegion;
   const [savedRunId, setSavedRunId] = useState<string | null>(null);
   const [lastCallsign, setLastCallsign] = useState<string>(() => loadLastCallsign());
 
@@ -197,6 +227,32 @@ export default function App() {
     setShowLeaderboard(false);
     setShowArmory(false);
     setSavedRunId(null);
+    if (!openingSeen) {
+      setShowOpeningStory(true);
+      return;
+    }
+    engineRef.current?.startNewGame();
+  }, [openingSeen]);
+
+  const handleSailToRegion = useCallback((dest: RegionId) => {
+    engineRef.current?.setPaused(true);
+    setCrossingTarget(dest);
+  }, []);
+
+  const handleCrossingArrive = useCallback((dest: RegionId, hullPenalty: number) => {
+    setCrossingTarget(null);
+    engineRef.current?.travelToRegion(dest, hullPenalty);
+  }, []);
+
+  const handleCrossingCancel = useCallback((hullPenalty: number) => {
+    setCrossingTarget(null);
+    engineRef.current?.applyCrossingAbortPenalty(hullPenalty);
+    engineRef.current?.setPaused(false);
+  }, []);
+
+  const handleOpeningComplete = useCallback(() => {
+    setOpeningSeen(true);
+    setShowOpeningStory(false);
     engineRef.current?.startNewGame();
   }, []);
 
@@ -352,6 +408,10 @@ export default function App() {
     engineRef.current?.triggerReload();
   }, []);
 
+  const handleTouchInteract = useCallback((held: boolean) => {
+    engineRef.current?.setInteractHeld(held);
+  }, []);
+
   const handleTouchShove = useCallback(() => {
     engineRef.current?.triggerShove();
   }, []);
@@ -379,6 +439,8 @@ export default function App() {
     hud.state === 'PLAYING' &&
     !overlayOpen &&
     !hud.cutscene &&
+    !crossingTarget &&
+    !showOpeningStory &&
     touchInputEnabled;
 
   return (
@@ -433,91 +495,116 @@ export default function App() {
           onMine={handleTouchMine}
           onReload={handleTouchReload}
           onSwap={handleToggleSwap}
+          interactionHint={hud.interactionHint}
+          onInteractHold={handleTouchInteract}
         />
       ) : null}
 
-      {hud.state === 'WAVE_UPGRADE' ? (
-        <UpgradeModal
-          wave={hud.wave}
-          waveBonus={hud.waveBonus}
-          choices={hud.upgradeChoices}
-          rerollsLeft={hud.rerollsLeft}
-          banishesLeft={hud.banishesLeft}
-          onPick={handlePickUpgrade}
-          onReroll={handleRerollUpgrades}
-          onBanish={handleBanishUpgrade}
-        />
-      ) : null}
+      <Suspense fallback={null}>
+        {hud.state === 'WAVE_UPGRADE' ? (
+          <UpgradeModal
+            wave={hud.wave}
+            waveBonus={hud.waveBonus}
+            choices={hud.upgradeChoices}
+            rerollsLeft={hud.rerollsLeft}
+            banishesLeft={hud.banishesLeft}
+            onPick={handlePickUpgrade}
+            onReroll={handleRerollUpgrades}
+            onBanish={handleBanishUpgrade}
+          />
+        ) : null}
 
-      {hud.worldMapOpen && hud.worldMap && hud.state === 'PLAYING' ? (
-        <WorldMapModal map={hud.worldMap} onClose={handleToggleWorldMap} />
-      ) : null}
+        {hud.worldMapOpen && hud.worldMap && hud.state === 'PLAYING' ? (
+          <WorldMapModal
+            map={hud.worldMap}
+            currentRegion={currentRegion}
+            onSailToRegion={(dest) => {
+              handleToggleWorldMap();
+              handleSailToRegion(dest);
+            }}
+            onClose={handleToggleWorldMap}
+          />
+        ) : null}
 
-      {hud.state === 'PAUSED' && !overlayOpen ? (
-        <PauseModal
-          wave={hud.wave}
-          score={hud.score}
-          kills={hud.kills}
-          muted={hud.muted}
-          sfxVolume={audioSettings.sfxVolume}
-          ambienceVolume={audioSettings.ambienceVolume}
-          touchSettings={touchSettings}
-          onResume={handlePause}
-          onRestart={handleStart}
-          onOpenLeaderboard={handleOpenLeaderboard}
-          onToggleMute={handleToggleMute}
-          onSfxVolumeChange={handleSfxVolumeChange}
-          onAmbienceVolumeChange={handleAmbienceVolumeChange}
-          onTouchSettingsChange={handleTouchSettingsChange}
-          onTitle={handleTitle}
-        />
-      ) : null}
+        {hud.state === 'PAUSED' && !overlayOpen && !crossingTarget ? (
+          <PauseModal
+            wave={hud.wave}
+            score={hud.score}
+            kills={hud.kills}
+            muted={hud.muted}
+            sfxVolume={audioSettings.sfxVolume}
+            ambienceVolume={audioSettings.ambienceVolume}
+            touchSettings={touchSettings}
+            onResume={handlePause}
+            onRestart={handleStart}
+            onOpenLeaderboard={handleOpenLeaderboard}
+            onToggleMute={handleToggleMute}
+            onSfxVolumeChange={handleSfxVolumeChange}
+            onAmbienceVolumeChange={handleAmbienceVolumeChange}
+            onTouchSettingsChange={handleTouchSettingsChange}
+            onTitle={handleTitle}
+          />
+        ) : null}
 
-      {hud.state === 'GAME_OVER' && !overlayOpen ? (
-        <GameOverModal
-          hud={hud}
-          defaultName={lastCallsign}
-          savedId={savedRunId}
-          onSaveScore={handleSaveScore}
-          onPlayAgain={handleStart}
-          onOpenArmory={handleOpenArmory}
-          onOpenLeaderboard={handleOpenLeaderboard}
-          onTitle={handleTitle}
-        />
-      ) : null}
+        {hud.state === 'GAME_OVER' && !overlayOpen ? (
+          <GameOverModal
+            hud={hud}
+            defaultName={lastCallsign}
+            savedId={savedRunId}
+            onSaveScore={handleSaveScore}
+            onPlayAgain={handleStart}
+            onOpenArmory={handleOpenArmory}
+            onOpenLeaderboard={handleOpenLeaderboard}
+            onTitle={handleTitle}
+          />
+        ) : null}
 
-      {showArmory ? (
-        <ArmoryModal
-          profile={meta}
-          onUnlockOrSelectSkin={handleUnlockOrSelectSkin}
-          onClose={() => setShowArmory(false)}
-        />
-      ) : null}
+        {showArmory ? (
+          <ArmoryModal
+            profile={meta}
+            onUnlockOrSelectSkin={handleUnlockOrSelectSkin}
+            onClose={() => setShowArmory(false)}
+          />
+        ) : null}
 
-      {showSurvivors ? (
-        <SurvivorSelectModal
-          selectedClass={meta.selectedClass}
-          onSelectClass={handleSelectClass}
-          onClose={() => setShowSurvivors(false)}
-        />
-      ) : null}
+        {showSurvivors ? (
+          <SurvivorSelectModal
+            selectedClass={meta.selectedClass}
+            onSelectClass={handleSelectClass}
+            onClose={() => setShowSurvivors(false)}
+          />
+        ) : null}
 
-      {showGuide ? (
-        <FieldGuideModal
-          codex={loadCodex()}
-          unlockedAchievements={loadAchievements()}
-          onClose={() => setShowGuide(false)}
-        />
-      ) : null}
+        {showGuide ? (
+          <FieldGuideModal
+            codex={loadCodex()}
+            unlockedAchievements={loadAchievements()}
+            onClose={() => setShowGuide(false)}
+          />
+        ) : null}
 
-      {showLeaderboard ? (
-        <LeaderboardPanel
-          entries={leaderboard}
-          highlightId={savedRunId}
-          onClose={() => setShowLeaderboard(false)}
-          onClear={handleClearLeaderboard}
-        />
-      ) : null}
+        {showLeaderboard ? (
+          <LeaderboardPanel
+            entries={leaderboard}
+            highlightId={savedRunId}
+            onClose={() => setShowLeaderboard(false)}
+            onClear={handleClearLeaderboard}
+          />
+        ) : null}
+
+        {showOpeningStory ? (
+          <OpeningStoryModal onComplete={handleOpeningComplete} />
+        ) : null}
+
+        {crossingTarget ? (
+          <BoatCrossingModal
+            fromRegion={currentRegion}
+            toRegion={crossingTarget}
+            onArrive={handleCrossingArrive}
+            onCancel={handleCrossingCancel}
+          />
+        ) : null}
+      </Suspense>
     </main>
   );
 }

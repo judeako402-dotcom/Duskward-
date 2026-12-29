@@ -334,6 +334,14 @@ export function GameHud({
         ) : null}
       </div>
 
+      {hud.interactionHint ? (
+        <div className="pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 rounded border border-white/15 bg-[#11181a]/65 px-3 py-1.5 text-center text-[#ece9df] shadow-sm backdrop-blur-sm sm:bottom-5">
+          <span className="font-num text-[9px] font-bold tracking-wider uppercase">
+            {hud.interactionHint === 'search' ? 'Hold E · Search' : 'Hold E · Swap weapon'}
+          </span>
+        </div>
+      ) : null}
+
       {/* Boss Finisher Slow-Motion Kill Cam Banner */}
       {hud.killCamText ? (
         <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">

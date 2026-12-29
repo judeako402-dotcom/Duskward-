@@ -1,4 +1,4 @@
-import { Bomb, Crosshair, Flame, RefreshCw, Repeat2, Sword, Wind } from 'lucide-react';
+import { Bomb, Crosshair, Flame, RefreshCw, Repeat2, Search, Sword, Wind } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
@@ -21,6 +21,8 @@ interface TouchControlsProps {
   onMine: () => void;
   onReload: () => void;
   onSwap: () => void;
+  interactionHint: 'search' | 'swap' | null;
+  onInteractHold: (held: boolean) => void;
 }
 
 const STICK_MAX_RADIUS = 38;
@@ -50,6 +52,8 @@ export function TouchControls({
   onMine,
   onReload,
   onSwap,
+  interactionHint,
+  onInteractHold,
 }: TouchControlsProps) {
   const movePointerId = useRef<number | null>(null);
   const moveOrigin = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -163,6 +167,25 @@ export function TouchControls({
         style={{ transform: `scale(${clampedSize})` }}
       >
         <div className="touch-control-actions flex flex-col gap-1.5 pb-1 sm:gap-2">
+          {interactionHint ? (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                onInteractHold(true);
+              }}
+              onPointerUp={() => onInteractHold(false)}
+              onPointerCancel={() => onInteractHold(false)}
+              aria-label={interactionHint === 'search' ? 'Hold to search' : 'Hold to swap weapon'}
+              className="touch-control-button pointer-events-auto touch-none flex h-9 min-w-[72px] items-center justify-center gap-1 border px-2 active:scale-95"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="font-num text-[8px] font-bold uppercase">
+                {interactionHint === 'search' ? 'Search' : 'Swap'}
+              </span>
+            </button>
+          ) : null}
           <div className="flex items-center justify-end gap-1.5">
             <button
               type="button"
